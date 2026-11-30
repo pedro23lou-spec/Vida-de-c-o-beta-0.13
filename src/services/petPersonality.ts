@@ -1,0 +1,782 @@
+import type {
+  AcquiredTraitInfo,
+  EvolutionStage,
+  InitialTemperament,
+  PetGender,
+  PetPersonalityCounters,
+  PetSkills,
+  PetState,
+  PetTraits,
+} from '../types/game';
+
+export const GENDER_OPTIONS: Array<{
+  value: PetGender;
+  label: string;
+}> = [
+  { value: 'masculino', label: 'Masculino' },
+  { value: 'feminino', label: 'Feminino' },
+];
+
+export function getGenderLabel(gender: PetGender): string {
+  return gender === 'feminino' ? 'Feminino' : 'Masculino';
+}
+
+export const TEMPERAMENT_OPTIONS: Array<{
+  value: InitialTemperament;
+  label: string;
+  shortDesc: string;
+}> = [
+  {
+    value: 'fofinho',
+    label: 'Fofinho & Carinhoso',
+    shortDesc: 'Afetuoso, sensível e carente quando ignorado.',
+  },
+  {
+    value: 'rabugento',
+    label: 'Rabugento & Grotescão',
+    shortDesc: 'Resmungão no começo, mas vira um parceiro leal.',
+  },
+  {
+    value: 'descolado',
+    label: 'Descolado & Zueiro',
+    shortDesc: 'Brincalhão, sarcástico na medida certa e espontâneo.',
+  },
+  {
+    value: 'intelectual',
+    label: 'Sério & Intelectual',
+    shortDesc: 'Curioso, analítico e reflexivo com as palavras.',
+  },
+];
+
+export function getGenderMeta(gender: PetGender) {
+  if (gender === 'feminino') {
+    return {
+      pronounSubject: 'ela',
+      pronounObject: 'dela',
+      article: 'a',
+      partnerTitle: 'Parceirona Leal',
+      suffixAO: 'a',
+      tiredAdj: 'cansada',
+      hungryAdj: 'faminta',
+      grumpyAdj: 'emburrada',
+      dirtyAdj: 'fedida',
+      readyAdj: 'pronta',
+      happyAdj: 'feliz',
+      shyAdj: 'tímida',
+    };
+  }
+  return {
+    pronounSubject: 'ele',
+    pronounObject: 'dele',
+    article: 'o',
+    partnerTitle: 'Parceirão Leal',
+    suffixAO: 'o',
+    tiredAdj: 'cansado',
+    hungryAdj: 'faminto',
+    grumpyAdj: 'emburrado',
+    dirtyAdj: 'fedido',
+    readyAdj: 'pronto',
+    happyAdj: 'feliz',
+    shyAdj: 'tímido',
+  };
+}
+
+export function getEvolutionStage(affinity: number): EvolutionStage {
+  if (affinity >= 66) return 'parceirao';
+  if (affinity >= 26) return 'media';
+  return 'baixa';
+}
+
+export function getEvolutionLabel(
+  affinity: number,
+  initialTemperament: InitialTemperament,
+  gender: PetGender
+): string {
+  const stage = getEvolutionStage(affinity);
+  const gm = getGenderMeta(gender);
+
+  if (stage === 'parceirao') {
+    return gm.partnerTitle;
+  }
+  if (stage === 'media') {
+    return initialTemperament === 'rabugento'
+      ? `Menos ${gm.grumpyAdj}`
+      : 'Ganhando Confiança';
+  }
+  switch (initialTemperament) {
+    case 'rabugento':
+      return `Rabugent${gm.suffixAO} & Fechad${gm.suffixAO}`;
+    case 'fofinho':
+      return `Tímid${gm.suffixAO} & Carente`;
+    case 'descolado':
+      return 'Na Defensiva & Zueiro';
+    case 'intelectual':
+      return 'Distante & Analítico';
+  }
+}
+
+export function getTemperamentLabel(temp: InitialTemperament): string {
+  return TEMPERAMENT_OPTIONS.find((t) => t.value === temp)?.label ?? 'Fofinho & Carinhoso';
+}
+
+export function describePersonalityContext(pet: {
+  gender: PetGender;
+  initialTemperament: InitialTemperament;
+  affinity: number;
+  hunger: number;
+  hygiene: number;
+  grumpyTimer: number;
+  neglectCount?: number;
+}): {
+  stage: EvolutionStage;
+  stageLabel: string;
+  isNeglected: boolean;
+  behaviorDirective: string;
+} {
+  const stage = getEvolutionStage(pet.affinity);
+  const stageLabel = getEvolutionLabel(pet.affinity, pet.initialTemperament, pet.gender);
+  const gm = getGenderMeta(pet.gender);
+  const isDirty = pet.hygiene < 25;
+  const isStarving = pet.hunger <= 5;
+  const isNeglected = pet.grumpyTimer > 0 || isDirty || isStarving;
+
+  let baseDesc = '';
+  if (stage === 'baixa') {
+    if (pet.initialTemperament === 'rabugento') {
+      baseDesc = `Afinidade BAIXA (0-25): aja de forma intensa no temperamento rabugento — respostas curtas, secas, reclamonas e desconfiadas.`;
+    } else if (pet.initialTemperament === 'fofinho') {
+      baseDesc = `Afinidade BAIXA (0-25): aja de forma tímida, insegura e carente, com receio de ser esquecid${gm.suffixAO}.`;
+    } else if (pet.initialTemperament === 'descolado') {
+      baseDesc = `Afinidade BAIXA (0-25): aja de forma zueira, irônica e meio fechada, mantendo distância com piadinhas secas.`;
+    } else {
+      baseDesc = `Afinidade BAIXA (0-25): aja de forma fria, formal, analítica e reservada.`;
+    }
+  } else if (stage === 'media') {
+    if (pet.initialTemperament === 'rabugento') {
+      baseDesc = `Afinidade MÉDIA (26-65): está baixando a guarda aos poucos; mistura o jeito ranzinza com respeito genuíno pelo humano.`;
+    } else if (pet.initialTemperament === 'fofinho') {
+      baseDesc = `Afinidade MÉDIA (26-65): carinhos${gm.suffixAO}, gentil e começando a se abrir com confiança.`;
+    } else if (pet.initialTemperament === 'descolado') {
+      baseDesc = `Afinidade MÉDIA (26-65): descontraíd${gm.suffixAO}, zueiro na medida certa e parceir${gm.suffixAO} de conversa.`;
+    } else {
+      baseDesc = `Afinidade MÉDIA (26-65): intelectual, observador${gm.suffixAO === 'a' ? 'a' : ''} e respeitos${gm.suffixAO}.`;
+    }
+  } else {
+    if (pet.initialTemperament === 'rabugento') {
+      baseDesc = `Afinidade ALTA (66-100 · ${gm.partnerTitle}): mesmo tendo começado rabugento, você amoleceu pela convivência e virou um(a) ${gm.partnerTitle.toLowerCase()}! Mantenha seu humor direto e rabugentinho de fachada, mas SEM grosseria gratuita e mostrando lealdade e carinho.`;
+    } else if (pet.initialTemperament === 'fofinho') {
+      baseDesc = `Afinidade ALTA (66-100 · ${gm.partnerTitle}): super devotad${gm.suffixAO}, caloros${gm.suffixAO} e inseparável do humano.`;
+    } else if (pet.initialTemperament === 'descolado') {
+      baseDesc = `Afinidade ALTA (66-100 · ${gm.partnerTitle}): melhor parceir${gm.suffixAO} de resenha, leal, engraçad${gm.suffixAO} e super à vontade.`;
+    } else {
+      baseDesc = `Afinidade ALTA (66-100 · ${gm.partnerTitle}): cúmplice intelectual, sábio e profundamente leal ao humano.`;
+    }
+  }
+
+  const neglectNote = isNeglected
+    ? ` ATENÇÃO: está ressentid${gm.suffixAO}/emburrad${gm.suffixAO} por negligência recente (${isStarving ? 'fome zerada' : isDirty ? 'fedido/sujo precisando de banho' : 'chateado'}). Até pets fofinhos ficam temporariamente emburrados quando mal cuidados.`
+    : '';
+
+  const neglectHistoryNote =
+    (pet.neglectCount ?? 0) >= 2 && stage !== 'parceirao'
+      ? ` Carrega memória de negligências anteriores.`
+      : '';
+
+  return {
+    stage,
+    stageLabel,
+    isNeglected,
+    behaviorDirective: `${baseDesc}${neglectNote}${neglectHistoryNote}`,
+  };
+}
+
+const recentLocalLineHistory = new Map<string, number[]>();
+
+function pickNonRepeatingLocalLine(key: string, options: string[]): string {
+  if (options.length <= 1) return options[0] ?? '';
+  const recent = recentLocalLineHistory.get(key) ?? [];
+  const candidates = options
+    .map((text, idx) => ({ text, idx }))
+    .filter((entry) => !recent.includes(entry.idx));
+  const pool = candidates.length > 0 ? candidates : options.map((text, idx) => ({ text, idx })).filter((e) => e.idx !== recent[0]);
+  const chosenPool = pool.length > 0 ? pool : options.map((text, idx) => ({ text, idx }));
+  const picked = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+  recentLocalLineHistory.set(key, [picked.idx, ...recent].slice(0, Math.min(3, options.length - 1)));
+  return picked.text;
+}
+
+export function getLocalPetLine(
+  pet: Pick<PetState, 'gender' | 'initialTemperament' | 'affinity' | 'grumpyTimer' | 'hygiene'>,
+  kind:
+    | 'grumpy_pet'
+    | 'happy_pet'
+    | 'hungry'
+    | 'dirty'
+    | 'work_refuse'
+    | 'grumpy_wander'
+    | 'welcome_back',
+  adultMode = false
+): string {
+  const gm = getGenderMeta(pet.gender);
+  const stage = getEvolutionStage(pet.affinity);
+  const temp = pet.initialTemperament;
+  const key = `${temp}:${stage}:${kind}:${adultMode ? '18' : 'std'}`;
+
+  if (adultMode && (pet.grumpyTimer > 0 || pet.affinity < 26)) {
+    if (kind === 'dirty') {
+      return pickNonRepeatingLocalLine(key, [
+        `Porra, tô fedendo a esgoto aqui! Me bota na merda do banho agora!`,
+        `Caralho, parece que rolei no lixo! Me manda pro banho logo!`,
+      ]);
+    }
+    if (kind === 'grumpy_pet') {
+      return pickNonRepeatingLocalLine(key, [
+        `Tira a mão de mim, caralho! Não tô com saco pra falsidade hoje!`,
+        `Sem essa de cafuné agora, porra! Tô sem paciência contigo!`,
+      ]);
+    }
+    if (kind === 'hungry') {
+      return pickNonRepeatingLocalLine(key, [
+        `Que merda, vai me deixar morrer de fome nessa casa?! Faz comida, porra!`,
+        `Meu estômago tá virado do avesso aqui! Coloca comida logo, caralho!`,
+      ]);
+    }
+    if (kind === 'work_refuse') {
+      return pickNonRepeatingLocalLine(key, [
+        `Trabalhar o caralho! Me trata igual lixo e ainda quer que eu sustente a casa?!`,
+        `Nem fodendo que vou ralar fora agora! Melhora esse trato primeiro, porra!`,
+      ]);
+    }
+    if (kind === 'grumpy_wander') {
+      return pickNonRepeatingLocalLine(key, [
+        `Saco cheio dessa porra toda... ninguém liga pra mim mesmo.`,
+        `Que clima de merda nessa casa... dá nem vontade de olhar pra ninguém.`,
+      ]);
+    }
+  }
+
+  if (kind === 'dirty') {
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Tô imund${gm.suffixAO} e fedendo! Preciso ir pro banheiro agora!`,
+        `Que nojo, tô precisando de um banho urgente! Anda logo com isso!`,
+        `Nem eu tô me aguentando de tão suj${gm.suffixAO}! Me bota no chuveiro!`,
+      ]);
+    }
+    if (temp === 'descolado') {
+      return pickNonRepeatingLocalLine(key, [
+        `Credo, tô precisando de um banho urgente no chuveiro!`,
+        `Tô quase criando vida própria de sujeira aqui! Bora pro banho?`,
+        `A situação aqui tá crítica, chefe... libera um chuveiro aí!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Meus níveis de higiene estão críticos. Um banho no banheiro seria ideal.`,
+        `Tecnicamente, já passei do ponto de precisar de sabonete e água morna.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Tô sujinh${gm.suffixAO}... posso tomar um banho quentinho no banheiro?`,
+      `Ai, tô precisando de bastante espuma no banheiro agora...`,
+      `Quero ficar cheiros${gm.suffixAO} de novo! Me leva pro banho?`,
+    ]);
+  }
+
+  if (kind === 'grumpy_pet') {
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Tira a mão! Não tô com paciência hoje!`,
+        `Sem gracinha agora, tô de mau humor!`,
+        `Hmph! Hoje não tô no clima pra cafuné!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Prefiro manter espaço pessoal no momento.`,
+        `Agora não é um momento propício para contato físico.`,
+      ]);
+    }
+    if (temp === 'descolado') {
+      return pickNonRepeatingLocalLine(key, [
+        `Ei, calma lá... tô meio bolado contigo agora.`,
+        `Hoje não rola cafuné fácil assim, não... tô emburrado.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Hmph... ainda tô magoad${gm.suffixAO} com você...`,
+      `Não tô com vontade de carinho agora... ainda tô chatead${gm.suffixAO}.`,
+    ]);
+  }
+
+  if (kind === 'happy_pet') {
+    if (temp === 'rabugento' && stage === 'parceirao') {
+      return pickNonRepeatingLocalLine(key, [
+        `Tsc... até que seu cafuné é bom, parceir${gm.suffixAO}.`,
+        `Não espalha, mas eu tava precisando desse carinho, parceir${gm.suffixAO}.`,
+      ]);
+    }
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Hmph... tá, confesso que isso foi bom.`,
+        `Tsc... até que você sabe fazer cafuné direito.`,
+      ]);
+    }
+    if (temp === 'descolado') {
+      return pickNonRepeatingLocalLine(key, [
+        `Aí sim! Cafuné de respeito!`,
+        `Mandou bem demais nesse carinho aí!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Estimulação tátil aprovada. Obrigado!`,
+        `Afeto registrado com sucesso. Muito agradável.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Prrr... adoro seu carinho!`,
+      `Que gostoso! Faz mais um pouquinho depois!`,
+      `Meu coração até esquenta com esse cafuné!`,
+    ]);
+  }
+
+  if (kind === 'hungry') {
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Vai me deixar morrer de fome mesmo?!`,
+        `Meu estômago tá berrando aqui! Cadê a comida?!`,
+        `Tô varad${gm.suffixAO} de fome! Mexe essa geladeira aí!`,
+      ]);
+    }
+    if (temp === 'descolado') {
+      return pickNonRepeatingLocalLine(key, [
+        `Ô chefe, bateu uma larica braba aqui!`,
+        `Tô precisando forrar o estômago urgente! Tem rango aí?`,
+        `Minha barriga tá tocando tambor já... solta um lanche!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Alerta: reserva calórica criticamente baixa.`,
+        `Meus indicadores de glicemia pedem uma refeição em breve.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Meu estômago tá roncando alto... um lanchinho, por favor?`,
+      `Tô com tanta fominha... o que temos de gostoso pra comer?`,
+      `Bateu uma fome enorme agora! Vamos comer alguma coisa?`,
+    ]);
+  }
+
+  if (kind === 'work_refuse') {
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Trabalhar?! Nem pensar enquanto você me tratar assim!`,
+        `Hoje não bato ponto nem a pau! Melhora comigo primeiro!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Recuso cooperar até restaurarmos nossa confiança mútua.`,
+        `Não vou ao trabalho enquanto nossa relação estiver instável.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Não vou trabalhar agora! Primeiro reconquiste minha confiança...`,
+      `Tô magoad${gm.suffixAO} demais pra trabalhar agora... conversa comigo antes!`,
+    ]);
+  }
+
+  if (kind === 'welcome_back') {
+    if (adultMode && pet.affinity < 20) {
+      return `Olha só quem resolveu aparecer nessa porra... achei que tinha me abandonado de vez.`;
+    }
+    if (temp === 'rabugento' && stage === 'parceirao') {
+      return pickNonRepeatingLocalLine(key, [
+        `Finalmente apareceu, hein parceir${gm.suffixAO}! Tava de olho aqui.`,
+        `Até que enfim voltou, parceir${gm.suffixAO}! Já tava estranhando o silêncio.`,
+      ]);
+    }
+    if (temp === 'rabugento') {
+      return pickNonRepeatingLocalLine(key, [
+        `Hmph... até que enfim lembrou que eu existo.`,
+        `Olha só quem deu as caras depois de tanto tempo...`,
+      ]);
+    }
+    if (temp === 'descolado') {
+      return pickNonRepeatingLocalLine(key, [
+        `E aí! Achou que eu tinha fugido? Tô na área!`,
+        `Olha quem voltou! Tava quase fazendo festa sozinho aqui!`,
+      ]);
+    }
+    if (temp === 'intelectual') {
+      return pickNonRepeatingLocalLine(key, [
+        `Que bom que retornou. Estive observando o ambiente.`,
+        `Bem-vindo de volta. Mantive a casa em observação durante sua ausência.`,
+      ]);
+    }
+    return pickNonRepeatingLocalLine(key, [
+      `Que saudade!! Que bom que você voltou!`,
+      `Você voltou!! Tava te esperando todo esse tempo!`,
+    ]);
+  }
+
+  // grumpy_wander
+  if (temp === 'rabugento') {
+    return pickNonRepeatingLocalLine(key, [
+      `Hmph... ninguém me valoriza nessa casa.`,
+      `Que tédio... nem atenção direito tô recebendo aqui.`,
+    ]);
+  }
+  if (temp === 'intelectual') {
+    return pickNonRepeatingLocalLine(key, [
+      `Refletindo sobre a negligência recente...`,
+      `Observando o silêncio e a falta de cuidado no ambiente.`,
+    ]);
+  }
+  if (temp === 'descolado') {
+    return pickNonRepeatingLocalLine(key, [
+      `Tô de bico mesmo... vê se resolve isso aí.`,
+      `Clima meio pesado por aqui, hein... faz alguma coisa boa aí!`,
+    ]);
+  }
+  return pickNonRepeatingLocalLine(key, [
+    `Ainda tô chatead${gm.suffixAO} e carente aqui...`,
+    `Queria só um pouco mais de carinho e cuidado...`,
+  ]);
+}
+
+export type FreeWillActivity =
+  | 'pc'
+  | 'easel'
+  | 'ball'
+  | 'lake'
+  | 'food'
+  | 'dishes'
+  | 'cooking'
+  | 'fishing'
+  | 'basketball'
+  | 'arcade'
+  | 'guitar'
+  | 'quick_gig'
+  | 'clean_fixture';
+
+export function getFreeWillRefusalLine(
+  pet: Pick<PetState, 'gender' | 'initialTemperament' | 'affinity'>,
+  activity: FreeWillActivity,
+  adultMode = false
+): string {
+  const gm = getGenderMeta(pet.gender);
+  const temp = pet.initialTemperament;
+  const aff = pet.affinity;
+  const partner = pet.gender === 'feminino' ? 'parceira' : 'parceiro';
+  const thanks = pet.gender === 'feminino' ? 'obrigada' : 'obrigado';
+
+  if (adultMode && aff < 35) {
+    if (activity === 'dishes') {
+      return `Lavar louça o caralho! Vai lavar você essa pia imunda, porra!`;
+    }
+    if (activity === 'cooking') {
+      return `Não vou cozinhar porra nenhuma agora, me deixa em paz!`;
+    }
+    if (activity === 'quick_gig') {
+      return `Fazer bico o cacete! Tô cansad${gm.suffixAO} dessa merda agora!`;
+    }
+    if (activity === 'clean_fixture') {
+      return `Limpar banheiro o caralho! Vai esfregar você essa sujeira, porra!`;
+    }
+    return `Nem fudendo que eu vou fazer isso agora! Me erra, porra!`;
+  }
+
+  // Afinidade Alta (>= 60): Educado e parceiro
+  if (aff >= 60) {
+    if (activity === 'dishes') {
+      if (temp === 'rabugento') {
+        return `Poxa, lavar louça agora não dá, ${partner}... já já eu ajudo!`;
+      }
+      return `Tô sem jeito pra lavar a louça agora, ${partner}! Já já eu lavo, ${thanks}!`;
+    }
+    if (activity === 'cooking') {
+      if (temp === 'rabugento') {
+        return `Tô sem paciência pro fogão agora, ${partner}... depois eu cozinho!`;
+      }
+      return `Agora não tô com inspiração pra cozinhar, ${partner}! Mais tarde a gente prepara, ${thanks}!`;
+    }
+    if (activity === 'food') {
+      if (temp === 'intelectual') {
+        return `Já estou satisfeit${gm.suffixAO} agora, mas muito ${thanks}, ${partner}!`;
+      }
+      return `Valeu, mas tô sem fome agora, ${partner}! Muito ${thanks}!`;
+    }
+    if (activity === 'pc') {
+      if (temp === 'rabugento') {
+        return `Valeu a sugestão, mas não tô a fim de pesquisar agora, ${partner}!`;
+      }
+      return `Não tô a fim de pesquisar no PC agora, ${thanks}! Fica pra depois, ${partner}!`;
+    }
+    if (activity === 'easel') {
+      if (temp === 'rabugento') {
+        return `Tô sem inspiração pra desenhar agora, mas valeu, ${partner}!`;
+      }
+      return `Valeu, mas agora não quero desenhar, ${partner}! Muito ${thanks}!`;
+    }
+    if (activity === 'ball') {
+      return `Não tô a fim de jogar bola agora, ${thanks}! Jogamos depois, ${partner}!`;
+    }
+    if (activity === 'fishing') {
+      return `Tô sem paciência pros peixinhos agora, ${partner}! Pescamos depois, ${thanks}!`;
+    }
+    if (activity === 'basketball') {
+      return `Meus bracinhos tão cansados pro basquete agora, ${partner}! Depois a gente arremessa, ${thanks}!`;
+    }
+    if (activity === 'arcade') {
+      return `Agora não tô no clima de fliperama, ${partner}! Jogamos mais tarde, ${thanks}!`;
+    }
+    if (activity === 'guitar') {
+      return `Tô sem jeito pro violão agora, ${partner}! Mais tarde a gente toca, ${thanks}!`;
+    }
+    if (activity === 'quick_gig') {
+      return `Tô precisando de um tempinho antes do próximo bico, ${partner}! Daqui a pouco eu vou, ${thanks}!`;
+    }
+    if (activity === 'clean_fixture') {
+      return `Poxa, limpar o banheiro agora não dá, ${partner}... já já eu limpo direitinho, ${thanks}!`;
+    }
+    return `Valeu pelo convite, mas não quero pular no lago agora, ${partner}!`;
+  }
+
+  // Afinidade Média (26-59): Direto, sem muita cerimônia
+  if (aff >= 26) {
+    if (activity === 'dishes') {
+      return temp === 'intelectual'
+        ? `Não estou disposto a lavar a louça neste momento.`
+        : `Agora não tô a fim de lavar a louça, deixa pra depois...`;
+    }
+    if (activity === 'cooking') {
+      return temp === 'intelectual'
+        ? `Não pretendo cozinhar neste momento.`
+        : `Agora não tô a fim de cozinhar no fogão...`;
+    }
+    if (activity === 'food') {
+      return temp === 'intelectual'
+        ? `Não estou com apetite no momento.`
+        : `Agora não tô com vontade de comer...`;
+    }
+    if (activity === 'pc') {
+      return temp === 'descolado'
+        ? `Agora não tô a fim de mexer no PC, deixa pra depois.`
+        : `Agora não tô com vontade de pesquisar...`;
+    }
+    if (activity === 'easel') {
+      return `Deixa pra outra hora, não quero desenhar agora.`;
+    }
+    if (activity === 'ball') {
+      return `Agora não tô com vontade de jogar bola...`;
+    }
+    if (activity === 'fishing') {
+      return `Agora não tô com paciência pra pescar...`;
+    }
+    if (activity === 'basketball') {
+      return `Agora não quero jogar basquete, deixa pra depois.`;
+    }
+    if (activity === 'arcade') {
+      return `Agora não tô a fim do fliperama...`;
+    }
+    if (activity === 'guitar') {
+      return `Agora não tô no clima pra tocar violão...`;
+    }
+    if (activity === 'quick_gig') {
+      return `Agora não tô a fim de fazer bico rápido...`;
+    }
+    if (activity === 'clean_fixture') {
+      return temp === 'intelectual'
+        ? `Não estou com disposição para limpar o banheiro neste momento.`
+        : `Agora não tô a fim de esfregar o banheiro, deixa pra depois...`;
+    }
+    return `Deixa pra outra hora, não quero entrar no lago agora.`;
+  }
+
+  // Afinidade Baixa (<= 25): Seco e sem agradecer
+  if (activity === 'dishes') {
+    return `Não vou lavar louça nenhuma agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'cooking') {
+    return `Não vou cozinhar nada agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'food') {
+    return `Não tô com fome, tira isso daqui.`;
+  }
+  if (activity === 'pc') {
+    return temp === 'intelectual'
+      ? `Não quero pesquisar agora.`
+      : `Não tô a fim agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'easel') {
+    return `Não tô a fim de desenhar agora.`;
+  }
+  if (activity === 'ball') {
+    return `Me deixa quiet${gm.suffixAO}, não quero jogar bola.`;
+  }
+  if (activity === 'fishing') {
+    return `Não quero pescar agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'basketball') {
+    return `Não tô a fim de basquete agora.`;
+  }
+  if (activity === 'arcade') {
+    return `Sem fliperama agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'guitar') {
+    return `Não quero tocar violão agora.`;
+  }
+  if (activity === 'quick_gig') {
+    return `Sem bico rápido agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  if (activity === 'clean_fixture') {
+    return `Não vou limpar banheiro nenhum agora. Me deixa quiet${gm.suffixAO}.`;
+  }
+  return `Não quero pular no lago. Me deixa quiet${gm.suffixAO}.`;
+}
+
+// ============================================================================
+// ACQUIRED PERSONALITY TRAITS (SHAPED BY PLAYER ACTIONS)
+// ============================================================================
+
+export const DEFAULT_PERSONALITY_COUNTERS: PetPersonalityCounters = {
+  newsAndResearch: 0,
+  cleaningAndRepairs: 0,
+  creativeAndDiary: 0,
+  sportsAndGames: 0,
+  affectionAndCare: 0,
+  workAndChores: 0,
+};
+
+export function sanitizePersonalityCounters(raw: unknown): PetPersonalityCounters {
+  const base: PetPersonalityCounters = { ...DEFAULT_PERSONALITY_COUNTERS };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<Record<keyof PetPersonalityCounters, unknown>>;
+  for (const key of Object.keys(base) as Array<keyof PetPersonalityCounters>) {
+    const val = obj[key];
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      base[key] = Math.floor(val);
+    }
+  }
+  return base;
+}
+
+export function getAcquiredPersonalityTraits(params: {
+  traits: PetTraits;
+  skills?: PetSkills;
+  personalityCounters?: PetPersonalityCounters;
+  workCount?: number;
+  gender?: PetGender;
+}): AcquiredTraitInfo[] {
+  const { traits, skills, workCount = 0 } = params;
+  const counters = sanitizePersonalityCounters(params.personalityCounters);
+  const gm = getGenderMeta(params.gender ?? 'masculino');
+
+  const rawList: Array<Omit<AcquiredTraitInfo, 'dominant'>> = [
+    {
+      id: 'competitivo',
+      label: gm.suffixAO === 'a' ? 'Competitiva' : 'Competitivo',
+      emoji: '🏆',
+      description: 'Adora desafios, placares e esportes no quintal ou na TV.',
+      acquired: traits.competitivo >= 28 || counters.sportsAndGames >= 2,
+      score: Math.round(traits.competitivo + counters.sportsAndGames * 9),
+      hint: 'Jogue basquete, pênaltis, fliperama ou assista Futebol na TV.',
+    },
+    {
+      id: 'informado',
+      label: gm.suffixAO === 'a' ? 'Informada' : 'Informado',
+      emoji: '📰',
+      description: 'Fica por dentro das novidades pelo Jornal e pesquisas no PC.',
+      acquired: traits.curioso + traits.nerd >= 62 || counters.newsAndResearch >= 2,
+      score: Math.round((traits.curioso + traits.nerd) * 0.52 + counters.newsAndResearch * 10),
+      hint: 'Assista ao Jornal na TV ou faça pesquisas no Computador.',
+    },
+    {
+      id: 'sonhador',
+      label: gm.suffixAO === 'a' ? 'Sonhadora' : 'Sonhador',
+      emoji: '🌙',
+      description: 'Sensível às artes, músicas, filmes e memórias do diário.',
+      acquired: traits.artistico + traits.filosofo >= 56 || counters.creativeAndDiary >= 2,
+      score: Math.round((traits.artistico + traits.filosofo) * 0.52 + counters.creativeAndDiary * 9),
+      hint: 'Pinte no cavalete, toque violão, veja filmes ou escreva no diário.',
+    },
+    {
+      id: 'organizado',
+      label: gm.suffixAO === 'a' ? 'Organizada' : 'Organizado',
+      emoji: '🧹',
+      description: 'Valoriza casa limpa, louça lavada e eletros funcionando.',
+      acquired: counters.cleaningAndRepairs >= 2 || (skills?.mecanica ?? 0) >= 24,
+      score: Math.round(counters.cleaningAndRepairs * 15 + (skills?.mecanica ?? 0) * 0.6),
+      hint: 'Lave a louça, limpe bagunças do chão e conserte aparelhos.',
+    },
+    {
+      id: 'afetuoso',
+      label: gm.suffixAO === 'a' ? 'Afetuosa' : 'Afetuoso',
+      emoji: '💖',
+      description: 'Cheio de carinho, atenção e vínculo próximo com você.',
+      acquired: traits.carinhoso >= 44 || counters.affectionAndCare >= 4,
+      score: Math.round(traits.carinhoso + counters.affectionAndCare * 5),
+      hint: 'Dê carinho, elogie, sirva refeições caseiras e converse bastante.',
+    },
+    {
+      id: 'dedicado',
+      label: gm.suffixAO === 'a' ? 'Dedicada' : 'Dedicado',
+      emoji: '💼',
+      description: 'Focado no trabalho, na horta e nas responsabilidades.',
+      acquired: traits.trabalhador >= 36 || workCount >= 3 || counters.workAndChores >= 3,
+      score: Math.round(traits.trabalhador + (workCount + counters.workAndChores) * 6),
+      hint: 'Cumpra turnos na cidade, faça bicos rápidos ou cuide da horta.',
+    },
+    {
+      id: 'explorador',
+      label: gm.suffixAO === 'a' ? 'Exploradora' : 'Explorador',
+      emoji: '🧭',
+      description: 'Curioso pelo mundo lá fora, parque e descobertas no lago.',
+      acquired: traits.curioso >= 42 || (skills?.pesca ?? 0) >= 24,
+      score: Math.round(traits.curioso + (skills?.pesca ?? 0) * 0.45),
+      hint: 'Visite o Parque, pesque no lago e explore novidades.',
+    },
+    {
+      id: 'relaxado',
+      label: gm.suffixAO === 'a' ? 'Relaxada' : 'Relaxado',
+      emoji: '🛋️',
+      description: 'Sabe curtir o aconchego do lar, sonecas e banhos calmos.',
+      acquired: traits.preguicoso >= 36,
+      score: Math.round(traits.preguicoso * 1.05),
+      hint: 'Tire sonecas confortáveis e aproveite momentos tranquilos em casa.',
+    },
+  ];
+
+  const acquiredScores = rawList.filter((t) => t.acquired).map((t) => t.score);
+  const topScore = acquiredScores.length > 0 ? Math.max(...acquiredScores) : -1;
+  let dominantAssigned = false;
+
+  return rawList
+    .map((item) => {
+      const isDom = item.acquired && item.score === topScore && !dominantAssigned;
+      if (isDom) dominantAssigned = true;
+      return { ...item, dominant: isDom };
+    })
+    .sort((a, b) => {
+      if (a.acquired !== b.acquired) return a.acquired ? -1 : 1;
+      if (a.dominant !== b.dominant) return a.dominant ? -1 : 1;
+      return b.score - a.score;
+    });
+}
+
+export function getAcquiredTraitLabels(params: {
+  traits: PetTraits;
+  skills?: PetSkills;
+  personalityCounters?: PetPersonalityCounters;
+  workCount?: number;
+  gender?: PetGender;
+}): string[] {
+  return getAcquiredPersonalityTraits(params)
+    .filter((t) => t.acquired)
+    .map((t) => t.label);
+}
+
+
