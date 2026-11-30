@@ -3713,6 +3713,368 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
   ctx.translate(0, bounceY);
   ctx.scale(squashX, squashY);
 
+  // Layer 1, 2, 3 & 4: Either 50-catalog species silhouette OR classic modular Pitoco anatomy
+  if (app.species) {
+    const species = app.species;
+    const earTrait = app.earTrait ?? 'default';
+    const primaryColor = app.primaryColor;
+    const secondaryColor = app.secondaryColor;
+    const wag = Math.sin(timeSec * (isMoving || isCalling ? 10 : 4.2)) * 0.32;
+    const earBounce = isMoving ? Math.sin(walkCycle * 2 + 0.4) * 2.0 : 0;
+
+    // 1. Species Back features
+    if (species === 'mini_dragon') {
+      const flap = Math.sin(timeSec * (isMoving || isCalling ? 14 : 4.5)) * 0.25;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 15, -2);
+        ctx.rotate(side * (-0.18 + flap));
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(side * 15, -14, side * 20, -3);
+        ctx.quadraticCurveTo(side * 13, 3, side * 14, 8);
+        ctx.quadraticCurveTo(side * 6, 5, 0, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(15, 7);
+      ctx.rotate(wag);
+      ctx.fillStyle = primaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.quadraticCurveTo(10, -4, 14, -9);
+      ctx.quadraticCurveTo(12, 2, 0, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (species === 'owl' || species === 'duck_bird') {
+      const flap = Math.sin(timeSec * (isMoving || isCalling ? 15 : 3.5)) * 0.24;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 17, 1);
+        ctx.rotate(side * (0.2 + flap));
+        ctx.fillStyle = species === 'owl' ? secondaryColor : primaryColor;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(side * 3, 2, 6, 10, side * -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (species === 'turtle') {
+      ctx.save();
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 24.5, 19.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = secondaryColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 17, 13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (species === 'fox' || species === 'raccoon') {
+      ctx.save();
+      ctx.translate(14, 7);
+      ctx.rotate(wag);
+      ctx.fillStyle = primaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(6, -1, 11, 6.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = species === 'fox' ? secondaryColor : accent;
+      ctx.beginPath();
+      ctx.ellipse(12, -3, 4.5, 4, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (species === 'cat' || species === 'dog_perky' || species === 'dog_floppy') {
+      ctx.save();
+      ctx.translate(15, 7);
+      ctx.rotate(wag);
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(8, -8, 10, -13);
+      ctx.stroke();
+      ctx.strokeStyle = primaryColor;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    } else if (species === 'rabbit') {
+      ctx.fillStyle = secondaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(16, 8, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (species === 'axolotl') {
+      ctx.save();
+      ctx.translate(14, 7);
+      ctx.rotate(wag * 0.7);
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(7, 0, 10, 5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Species Ears / Horns / Gills / Antennas
+    if (species === 'rabbit') {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 8.5, -18 + earBounce);
+        ctx.rotate(side * 0.14);
+        ctx.fillStyle = primaryColor;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 5.2, 13.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.ellipse(0, -7, 2.5, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (species === 'dog_perky' || species === 'cat' || species === 'fox' || species === 'raccoon') {
+      const earH = species === 'fox' ? -14 : -12;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 12, -15 + earBounce);
+        ctx.beginPath();
+        ctx.moveTo(-6, 5);
+        ctx.lineTo(side * 2.5, earH);
+        ctx.lineTo(7, 4);
+        ctx.closePath();
+        ctx.fillStyle = species === 'fox' && earTrait === 'tufted' ? accent : primaryColor;
+        ctx.fill();
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+        ctx.fillStyle = species === 'cat' ? accent : secondaryColor;
+        ctx.beginPath();
+        ctx.moveTo(-3, 3);
+        ctx.lineTo(side * 1.5, earH + 5);
+        ctx.lineTo(4, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (species === 'bear' || species === 'panda' || species === 'hamster' || species === 'capybara') {
+      const earRadius = species === 'hamster' ? 5.2 : species === 'capybara' ? 4.6 : 7;
+      const earColor = species === 'panda' ? secondaryColor : primaryColor;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 13.5, -14 + earBounce);
+        ctx.fillStyle = earColor;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, earRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = species === 'panda' ? primaryColor : secondaryColor;
+        ctx.beginPath();
+        ctx.arc(0, 0.4, earRadius * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (species === 'owl') {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 11, -16 + earBounce);
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(-4, 3);
+        ctx.lineTo(side * 5, -9);
+        ctx.lineTo(5, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (species === 'duck_bird') {
+      ctx.save();
+      ctx.translate(0, -19 + earBounce);
+      ctx.fillStyle = primaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.ellipse(-2, -3, 3.2, 6, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(2.5, -2, 2.8, 5, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (species === 'axolotl') {
+      for (const side of [-1, 1]) {
+        for (const ang of [-0.45, 0, 0.45]) {
+          ctx.save();
+          ctx.translate(side * 18, -5 + earBounce * 0.5);
+          ctx.rotate(side * ang);
+          ctx.fillStyle = accent;
+          ctx.strokeStyle = '#3E2A1E';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(side * 5.5, 0, 6, 2.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    } else if (species === 'mini_dragon') {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 10, -16 + earBounce);
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(-4, 4);
+        ctx.quadraticCurveTo(side * 3, -10, side * 7, -12);
+        ctx.quadraticCurveTo(side * 5, -1, 4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (species === 'magic_creature') {
+      const sway = Math.sin(timeSec * 4.2) * 1.8;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 8, -17 + earBounce);
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(0, 2);
+        ctx.lineTo(side * 4 + sway, -11);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(side * 4 + sway, -12, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 3. Main Cozy Species Body
+    const bodyW =
+      species === 'hamster' || species === 'bear' || species === 'capybara'
+        ? 23.5
+        : species === 'turtle'
+          ? 19.5
+          : 21;
+    const bodyH = species === 'capybara' ? 18 : 19;
+
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bodyW, bodyH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = secondaryColor;
+    ctx.beginPath();
+    ctx.ellipse(0, 7, bodyW * 0.56, 8.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (earTrait === 'spotted' && species !== 'panda') {
+      ctx.fillStyle = secondaryColor;
+      ctx.beginPath();
+      ctx.arc(-11, -7, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (species === 'dog_floppy') {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 19, -5 + earBounce * 0.6);
+        ctx.rotate(side * -0.18);
+        ctx.fillStyle = earTrait === 'spotted' ? secondaryColor : accent;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 5.5, 10.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 4. Species Paws / Feet
+    const pawOffset = isMoving ? Math.sin(walkCycle * 2) * 3.6 : 0;
+    ctx.fillStyle = secondaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.arc(-8.5, 15.5 + pawOffset, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(8.5, 15.5 - pawOffset, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scarf accessory (under face)
+    if (app.accessory === 'scarf') {
+      drawRoundedRect(ctx, -16, 6, 32, 7, 3.5);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      drawRoundedRect(ctx, 4, 10, 7, 10, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const faceX = isLookingAtScreen ? 0 : lookX * 4.5;
+    const faceY = isLookingAtScreen ? 1.5 : lookY * 3;
+
+    // Species facial masks (Panda / Raccoon / Owl)
+    if (species === 'panda') {
+      ctx.fillStyle = secondaryColor;
+      ctx.beginPath();
+      ctx.ellipse(faceX - 6.8, faceY - 3, 4.6, 5.4, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(faceX + 6.8, faceY - 3, 4.6, 5.4, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (species === 'raccoon') {
+      ctx.fillStyle = accent;
+      drawRoundedRect(ctx, faceX - 13, faceY - 7, 26, 7.5, 3.8);
+      ctx.fill();
+    } else if (species === 'owl') {
+      ctx.fillStyle = secondaryColor;
+      ctx.beginPath();
+      ctx.arc(faceX - 6.5, faceY - 3, 5.5, 0, Math.PI * 2);
+      ctx.arc(faceX + 6.5, faceY - 3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
   // Layer 1: Back Features (bat_wings, angel_wings, tail, jetpack)
   const wingFlap = Math.sin(timeSec * (isMoving || isCalling ? 15 : 4.2)) * 0.28;
   if (app.backFeature === 'bat_wings') {
@@ -3985,13 +4347,14 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
     ctx.fill();
     ctx.stroke();
   }
+  }
 
   // Layer 5: Face & Expressions
   const faceX = isLookingAtScreen ? 0 : lookX * 4.5;
   const faceY = isLookingAtScreen ? 1.5 : lookY * 3;
 
   // Cheeks
-  if (!isRobot) {
+  if (!isRobot || Boolean(app.species)) {
     if (effectiveEmbarrassed) {
       ctx.fillStyle = 'rgba(244, 63, 94, 0.56)';
       ctx.beginPath();
@@ -4188,9 +4551,24 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
     ctx.stroke();
   }
 
-  // Mouth / Beak / Fangs
+  // Mouth / Beak / Fangs / Species Snout
   const mouthY = faceY + 4;
-  if (app.faceFeature === 'beak') {
+  if (app.species === 'owl' || app.species === 'duck_bird') {
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (app.species === 'duck_bird') {
+      ctx.ellipse(faceX, faceY + 2.6, 5.4, 2.7, 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(faceX - 3.4, faceY - 0.5);
+      ctx.lineTo(faceX + 3.4, faceY - 0.5);
+      ctx.lineTo(faceX, faceY + 4.2);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+  } else if (app.faceFeature === 'beak' && !app.species) {
     ctx.fillStyle = '#F59E0B';
     ctx.strokeStyle = '#92400E';
     ctx.lineWidth = 1.5;
@@ -4202,6 +4580,24 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
     ctx.fill();
     ctx.stroke();
   } else {
+    if (
+      app.species === 'dog_floppy' ||
+      app.species === 'dog_perky' ||
+      app.species === 'bear' ||
+      app.species === 'capybara'
+    ) {
+      ctx.fillStyle = app.secondaryColor;
+      ctx.beginPath();
+      ctx.ellipse(faceX, faceY + 2.5, app.species === 'capybara' ? 7 : 5.5, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (app.species) {
+      ctx.fillStyle = app.species === 'rabbit' || app.species === 'axolotl' ? accent : '#3E2A1E';
+      ctx.beginPath();
+      ctx.ellipse(faceX, faceY + 0.6, 2.3, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.strokeStyle = '#2B1B12';
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
@@ -4250,7 +4646,7 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
       ctx.stroke();
     }
 
-    if (app.faceFeature === 'fangs' && !isSleeping) {
+    if (app.faceFeature === 'fangs' && !isSleeping && !app.species) {
       ctx.fillStyle = '#FFFFFF';
       ctx.strokeStyle = '#3E2A1E';
       ctx.lineWidth = 1.1;
@@ -4264,6 +4660,30 @@ export function drawPetCharacter(opts: DrawPetCharacterOptions): void {
         ctx.stroke();
       }
     }
+  }
+
+  if (app.species === 'cat' || app.species === 'hamster') {
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.1;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(faceX + side * 8, faceY + 1);
+      ctx.lineTo(faceX + side * 14, faceY - 0.5);
+      ctx.moveTo(faceX + side * 8, faceY + 3);
+      ctx.lineTo(faceX + side * 14, faceY + 3.5);
+      ctx.stroke();
+    }
+  }
+
+  if (app.species === 'magic_creature') {
+    ctx.fillStyle = accent;
+    const pulse = 0.65 + Math.sin(timeSec * 5) * 0.35;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(-18, -12, 2.1, 0, Math.PI * 2);
+    ctx.arc(19, -10, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   // Head accessories: Crown, Bow, Cap, Headphones

@@ -162,6 +162,34 @@ export type AccessoryStyle =
   | 'headphones'
   | 'none';
 
+export type PetCreatorTraitId =
+  | 'alegre'
+  | 'sonolento'
+  | 'triste'
+  | 'feliz'
+  | 'sortudo'
+  | 'zoeiro'
+  | 'rabugento'
+  | 'carinhoso'
+  | 'descolado'
+  | 'ativo'
+  | 'curioso'
+  | 'criativo'
+  | 'preguicoso'
+  | 'intelectual'
+  | 'corajoso';
+
+export type PetArchetypeId =
+  | 'fofinho'
+  | 'zoeiro'
+  | 'descolado'
+  | 'rabugento'
+  | 'sonolento'
+  | 'ativo'
+  | 'intelectual'
+  | 'sortudo'
+  | 'melancolico';
+
 export interface PetAppearance {
   primaryColor: string;
   secondaryColor: string;
@@ -173,6 +201,11 @@ export interface PetAppearance {
   faceFeature: FaceFeature;
   accessory: AccessoryStyle;
   descriptionPrompt?: string;
+  /** Optional preset from the 50-animal/creature catalog */
+  catalogId?: string;
+  species?: PetResidentSpecies;
+  speciesLabel?: string;
+  earTrait?: PetResidentEarTrait;
 }
 
 export interface Vec2 {
@@ -410,7 +443,11 @@ export interface PlacedFurniture {
 export interface PetState {
   name: string;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  creatorTraits?: PetCreatorTraitId[];
+  petArchetype?: PetArchetypeId;
+  petTypeLabel?: string;
   appearance: PetAppearance;
   x: number;
   y: number;

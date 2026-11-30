@@ -813,6 +813,34 @@ export function getWishTemplateRewards(kind: DailyWishKind): {
   };
 }
 
+function getCreatorTraitWishBonus(kind: DailyWishKind, pet: PetState): number {
+  const traits = pet.creatorTraits ?? [];
+  if (traits.length === 0) return 0;
+  let bonus = 0;
+  if (traits.includes('ativo')) {
+    if (kind === 'park_outing' || kind === 'garden_care' || kind === 'use_arcade') bonus += 24;
+  }
+  if (traits.includes('criativo')) {
+    if (kind === 'paint_art' || kind === 'use_guitar' || kind === 'use_diary') bonus += 24;
+  }
+  if (traits.includes('sonolento') || traits.includes('preguicoso')) {
+    if (kind === 'sleep_rest' || kind === 'watch_tv_channel' || kind === 'relaxing_bath') bonus += 24;
+  }
+  if (traits.includes('intelectual') || traits.includes('curioso')) {
+    if (kind === 'read_book' || kind === 'pc_research' || kind === 'use_diary') bonus += 22;
+  }
+  if (traits.includes('carinhoso') || traits.includes('triste') || traits.includes('alegre') || traits.includes('feliz')) {
+    if (kind === 'pet_affection' || kind === 'praise_pet' || kind === 'cook_stove_meal') bonus += 20;
+  }
+  if (traits.includes('corajoso') || traits.includes('rabugento')) {
+    if (kind === 'work_shift' || kind === 'repair_object' || kind === 'wash_dishes') bonus += 20;
+  }
+  if (traits.includes('zoeiro') || traits.includes('sortudo') || traits.includes('descolado')) {
+    if (kind === 'use_arcade' || kind === 'park_outing' || kind === 'use_guitar') bonus += 18;
+  }
+  return bonus;
+}
+
 export function generateDailyWishes(
   pet: PetState,
   ctx: WishContext,
@@ -841,18 +869,30 @@ export function generateDailyWishes(
     let candidates = WISH_TEMPLATES.filter(
       (t) => !usedKinds.has(t.kind) && !excludedSet.has(t.kind)
     )
-      .map((t) => ({
-        template: t,
-        weight: Math.max(0, t.score(pet, ctx) + Math.random() * 18),
-      }))
+      .map((t) => {
+        const baseScore = t.score(pet, ctx);
+        return {
+          template: t,
+          weight:
+            baseScore > 0
+              ? Math.max(0, baseScore + getCreatorTraitWishBonus(t.kind, pet) + Math.random() * 18)
+              : 0,
+        };
+      })
       .filter((c) => c.weight > 0);
 
     if (candidates.length === 0) {
       candidates = WISH_TEMPLATES.filter((t) => !usedKinds.has(t.kind))
-        .map((t) => ({
-          template: t,
-          weight: Math.max(0, t.score(pet, ctx) + Math.random() * 18),
-        }))
+        .map((t) => {
+          const baseScore = t.score(pet, ctx);
+          return {
+            template: t,
+            weight:
+              baseScore > 0
+                ? Math.max(0, baseScore + getCreatorTraitWishBonus(t.kind, pet) + Math.random() * 18)
+                : 0,
+          };
+        })
         .filter((c) => c.weight > 0);
     }
 

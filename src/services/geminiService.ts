@@ -20,6 +20,7 @@ export type GeminiApiResult<T> =
   | { ok: false; error: string; status: number; code?: string };
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'cantinho_pet_gemini_api_key_v1';
+export const AI_OFFLINE_MODE_STORAGE_KEY = 'cantinho_pet_ai_offline_mode_v1';
 
 const GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
 
@@ -74,6 +75,26 @@ const ALLOWED_WEATHER_LABELS: Record<string, string> = {
   rainy: 'chuvoso lá fora no quintal',
 };
 
+export function isAiOfflineMode(): boolean {
+  try {
+    return window.localStorage.getItem(AI_OFFLINE_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setAiOfflineMode(offline: boolean): void {
+  try {
+    if (offline) {
+      window.localStorage.setItem(AI_OFFLINE_MODE_STORAGE_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(AI_OFFLINE_MODE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export function getStoredGeminiApiKey(): string {
   try {
     return (window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) ?? '').trim();
@@ -89,6 +110,7 @@ export function setStoredGeminiApiKey(rawKey: string): string {
       window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
     } else {
       window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
+      window.localStorage.removeItem(AI_OFFLINE_MODE_STORAGE_KEY);
     }
   } catch {
     // Ignore storage restrictions
@@ -216,7 +238,10 @@ function sanitizeSvgMarkup(rawSvg: string): string {
 function buildBrowserPersonalityBlock(params: {
   petName: string;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: string[];
   affinity: number;
   hunger?: number;
   hygiene?: number;
@@ -259,8 +284,21 @@ function buildBrowserPersonalityBlock(params: {
     ? 'MODO +18 SEM FILTRO ATIVADO: seja super sincero(a) e direto(a), liberando palavrões pesados em pt-BR quando estiver bravo(a) ou negligenciado(a).'
     : 'Tom padrão seguro: sem palavrões pesados.';
 
+  const ageLine =
+    typeof params.age === 'number' && Number.isFinite(params.age)
+      ? `Idade: ${Math.max(1, Math.min(25, Math.round(params.age)))} ano(s).`
+      : '';
+  const typeLine = params.petTypeLabel ? `Tipo de Pet: ${params.petTypeLabel}.` : '';
+  const creatorTraitsLine =
+    Array.isArray(params.creatorTraits) && params.creatorTraits.length > 0
+      ? `Traços escolhidos na criação: ${params.creatorTraits.join(', ')}.`
+      : '';
+
   return [
     genderRule,
+    ageLine,
+    typeLine,
+    creatorTraitsLine,
     `Temperamento Inicial: ${tempLabels[initialTemperament]} | Afinidade atual: ${affinity}/100.`,
     stageRule,
     neglectNotes.length > 0 ? `Estado emocional atual: ${neglectNotes.join('; ')}.` : '',
@@ -603,10 +641,16 @@ async function runBrowserFallbackEndpoint<T>(
       .filter((line): line is string => Boolean(line));
 
     const adultMode = Boolean(payload.adultMode);
+    const age = typeof payload.age === 'number' ? clampNum(payload.age, 1, 25, 2) : undefined;
+    const petTypeLabel = safeStr(payload.petTypeLabel, 48);
+    const creatorTraits = safeStrArray(payload.creatorTraits, 15, 32);
     const personalityBlock = buildBrowserPersonalityBlock({
       petName,
       gender,
+      age,
       initialTemperament,
+      petTypeLabel,
+      creatorTraits,
       affinity,
       hunger,
       hygiene,
@@ -839,12 +883,18 @@ async function runBrowserFallbackEndpoint<T>(
     const petMemoryFacts = safeStr(payload.petMemoryFacts, 420);
 
     const adultMode = Boolean(payload.adultMode);
+    const age = typeof payload.age === 'number' ? clampNum(payload.age, 1, 25, 2) : undefined;
+    const petTypeLabel = safeStr(payload.petTypeLabel, 48);
+    const creatorTraits = safeStrArray(payload.creatorTraits, 15, 32);
     const prompt = [
       `Você é ${petName}, escrevendo no seu Diário Secreto.`,
       buildBrowserPersonalityBlock({
         petName,
         gender,
+        age,
         initialTemperament,
+        petTypeLabel,
+        creatorTraits,
         affinity,
         hunger,
         hygiene,
@@ -1080,7 +1130,10 @@ export async function discoverPetKnowledge(payload: {
 export async function writePetDiary(payload: {
   petName: string;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: string[];
   mood: string;
   affinity: number;
   hunger: number;
@@ -1103,7 +1156,10 @@ export async function chatWithPet(payload: {
   message: string;
   petName: string;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: string[];
   mood: string;
   affinity: number;
   hunger: number;
@@ -1139,6 +1195,150 @@ export async function chatWithPet(payload: {
   }>
 > {
   return postPetApi('/api/pet/chat', payload);
+}
+
+export function buildLocalChatReply(params: {
+  message: string;
+  petName: string;
+  gender: PetGender;
+  age?: number;
+  initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: string[];
+  affinity: number;
+  hunger: number;
+  energy: number;
+  hygiene: number;
+  isGrumpy: boolean;
+  adultMode?: boolean;
+  questionedDiscovery?: { topic: string; learned: string; howItStarted?: string };
+}): {
+  reply: string;
+  affinityDelta: number;
+  traitKey: TraitKey;
+  traitDelta: number;
+} {
+  const oa = params.gender === 'feminino' ? 'a' : 'o';
+  const traits = params.creatorTraits ?? [];
+  const apology = isApologyMessage(params.message);
+  const normalizedMsg = params.message
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (params.questionedDiscovery) {
+    const origin = params.questionedDiscovery.howItStarted
+      ? `Começou porque ${params.questionedDiscovery.howItStarted.toLowerCase()}. `
+      : '';
+    return {
+      reply: `${origin}Sobre "${params.questionedDiscovery.topic}", eu li que ${params.questionedDiscovery.learned}`,
+      affinityDelta: 3,
+      traitKey: 'curioso',
+      traitDelta: 2,
+    };
+  }
+
+  if (apology && (params.isGrumpy || params.affinity < 35)) {
+    return {
+      reply: `Tá... eu aceito seu pedido de desculpas, mas vê se cuida bem de mim daqui pra frente, viu?`,
+      affinityDelta: 3,
+      traitKey: 'carinhoso',
+      traitDelta: 1,
+    };
+  }
+
+  if (params.hunger <= 15) {
+    return {
+      reply:
+        params.adultMode && params.isGrumpy
+          ? `Porra, tô morrendo de fome aqui! Dá pra abrir essa geladeira logo?`
+          : `Minha barriga tá roncando alto! Que tal preparar alguma coisa gostosa pra mim?`,
+      affinityDelta: 2,
+      traitKey: 'carinhoso',
+      traitDelta: 1,
+    };
+  }
+
+  if (params.hygiene < 28) {
+    return {
+      reply: `Tô precisando urgente de um banho quentinho, tô todo${oa === 'a' ? ' sujinha' : ' sujinho'} por aqui.`,
+      affinityDelta: 2,
+      traitKey: 'carinhoso',
+      traitDelta: 1,
+    };
+  }
+
+  if (params.energy < 25 || traits.includes('sonolento')) {
+    if (params.energy < 25 || /\b(sono|dorm|cama|cansad)\b/.test(normalizedMsg)) {
+      return {
+        reply: `Tô meio sonolent${oa} agora... mas sempre arrumo um tempinho pra conversar com você.`,
+        affinityDelta: 2,
+        traitKey: 'preguicoso',
+        traitDelta: 1,
+      };
+    }
+  }
+
+  if (/\b(oi|ola|tudo bem|bom dia|boa tarde|boa noite)\b/.test(normalizedMsg)) {
+    if (traits.includes('zoeiro')) {
+      return {
+        reply: `E aí! Tava aqui planejando minha próxima travessura, mas já que você chegou, bora trocar ideia!`,
+        affinityDelta: 2,
+        traitKey: 'curioso',
+        traitDelta: 1,
+      };
+    }
+    if (traits.includes('intelectual')) {
+      return {
+        reply: `Olá! Estava analisando uns detalhes da casa agora há pouco. Como está o seu dia?`,
+        affinityDelta: 2,
+        traitKey: 'nerd',
+        traitDelta: 1,
+      };
+    }
+    return {
+      reply: `Oi! Que bom falar com você — aqui em casa as coisas ficam muito mais animadas quando você aparece.`,
+      affinityDelta: 2,
+      traitKey: 'carinhoso',
+      traitDelta: 1,
+    };
+  }
+
+  const flavorPool: string[] = [];
+  if (traits.includes('alegre') || traits.includes('feliz')) {
+    flavorPool.push(`Tô bem animad${oa} hoje! Adoro quando a gente conversa assim no meio da rotina.`);
+  }
+  if (traits.includes('sortudo')) {
+    flavorPool.push(`Tô sentindo uma energia de sorte no ar hoje — parece que vai dar tudo certo pra nós!`);
+  }
+  if (traits.includes('criativo')) {
+    flavorPool.push(`Fiquei pensando em cores novas e ideias pro cavalete, cada conversa me inspira mais.`);
+  }
+  if (traits.includes('ativo')) {
+    flavorPool.push(`Tô chei${oa} de energia! Se quiser jogar bola, ir pro quintal ou dar um pulo no parque, eu topo na hora.`);
+  }
+  if (traits.includes('rabugento') || params.initialTemperament === 'rabugento') {
+    flavorPool.push(`Hmph... eu até finjo que não ligo, mas gosto quando você vem falar comigo.`);
+  }
+  if (traits.includes('triste')) {
+    flavorPool.push(`Às vezes fico meio pensativ${oa}, mas ouvir você por perto já deixa meu dia bem melhor.`);
+  }
+  if (flavorPool.length === 0) {
+    flavorPool.push(
+      `Tô prestando atenção em tudo que você me conta! (Modo sem IA ativo — conecte uma chave Gemini nas Configurações para diálogos completos.)`
+    );
+  }
+
+  return {
+    reply: flavorPool[Math.floor(Math.random() * flavorPool.length)],
+    affinityDelta: 2,
+    traitKey: traits.includes('criativo')
+      ? 'artistico'
+      : traits.includes('intelectual')
+        ? 'nerd'
+        : 'carinhoso',
+    traitDelta: 1,
+  };
 }
 
 export async function summarizePetMemory(payload: {

@@ -511,6 +511,38 @@ export function generateLocalDiaryEntry(ctx: LocalDiaryContext): {
     });
   }
 
+  const creatorTraits = pet.creatorTraits ?? [];
+  if (creatorTraits.includes('sortudo')) {
+    openingPool.push({
+      id: 'op_trait_sortudo',
+      text: 'Tô com aquele pressentimento bom de que a sorte tá sorrindo pro meu lado hoje.',
+    });
+  }
+  if (creatorTraits.includes('sonolento')) {
+    openingPool.push({
+      id: 'op_trait_sonolento',
+      text: 'Bocejei duas vezes antes mesmo de pegar a caneta, mas quis registrar meu dia antes de cochilar.',
+    });
+  }
+  if (creatorTraits.includes('zoeiro')) {
+    openingPool.push({
+      id: 'op_trait_zoeiro',
+      text: 'Se alguém abrir esse diário sem permissão vai dar de cara com as melhores pérolas da casa.',
+    });
+  }
+  if (creatorTraits.includes('triste')) {
+    openingPool.push({
+      id: 'op_trait_triste',
+      text: 'Às vezes meu coração fica mais pensativo e sensível, então escrevo aqui pra aliviar um pouco.',
+    });
+  }
+  if (creatorTraits.includes('ativo')) {
+    openingPool.push({
+      id: 'op_trait_ativo',
+      text: 'Só parei quiet' + oa + ' por dois minutinhos pra anotar tudo que já agitei hoje!',
+    });
+  }
+
   const chosenOpening = pickLeastUsed(openingPool, mem, recentContents);
 
   // 3. Core Event / Need / Trait Reflection

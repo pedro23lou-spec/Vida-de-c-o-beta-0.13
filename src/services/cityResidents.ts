@@ -877,27 +877,78 @@ export function catalogEntryToAppearance(
   };
 }
 
+export interface PlayerResidentExclusion {
+  name?: string;
+  catalogId?: string;
+  species?: PetResidentSpecies;
+  primaryColor?: string;
+  secondaryColor?: string;
+}
+
+function normalizeExclusionText(value?: string): string {
+  return (value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function isExcludedByPlayerChoice(
+  entry: PetResidentCatalogEntry,
+  playerExclude?: PlayerResidentExclusion
+): boolean {
+  if (!playerExclude) return false;
+  if (playerExclude.catalogId && entry.id === playerExclude.catalogId) {
+    return true;
+  }
+  const excludedName = normalizeExclusionText(playerExclude.name);
+  if (excludedName && normalizeExclusionText(entry.name) === excludedName) {
+    return true;
+  }
+  if (
+    playerExclude.species &&
+    entry.species === playerExclude.species &&
+    playerExclude.primaryColor &&
+    playerExclude.secondaryColor &&
+    entry.primaryColor.toLowerCase() === playerExclude.primaryColor.toLowerCase() &&
+    entry.secondaryColor.toLowerCase() === playerExclude.secondaryColor.toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Picks distinct random pet/animal variations from the 50-entry catalog
  * (reusable for 10-neighbor generation and legacy migration top-ups).
  */
 export function pickCatalogEntriesForGenders(
   genders: ResidentGender[],
-  excludeCatalogIds: Set<string> = new Set()
+  excludeCatalogIds: Set<string> = new Set(),
+  playerExclude?: PlayerResidentExclusion
 ): PetResidentCatalogEntry[] {
   const usedIds = new Set<string>(excludeCatalogIds);
   const chosen: PetResidentCatalogEntry[] = [];
 
   for (const gender of genders) {
     const candidates = PET_RESIDENT_CATALOG.filter(
-      (e) => e.gender === gender && !usedIds.has(e.id)
+      (e) =>
+        e.gender === gender &&
+        !usedIds.has(e.id) &&
+        !isExcludedByPlayerChoice(e, playerExclude)
     );
     const fallbackPool =
       candidates.length > 0
         ? candidates
+        : PET_RESIDENT_CATALOG.filter(
+            (e) => !usedIds.has(e.id) && !isExcludedByPlayerChoice(e, playerExclude)
+          );
+    const safePool =
+      fallbackPool.length > 0
+        ? fallbackPool
         : PET_RESIDENT_CATALOG.filter((e) => !usedIds.has(e.id));
     const entry = pickRandom(
-      fallbackPool.length > 0 ? fallbackPool : PET_RESIDENT_CATALOG
+      safePool.length > 0 ? safePool : PET_RESIDENT_CATALOG
     );
     usedIds.add(entry.id);
     chosen.push(entry);
@@ -984,7 +1035,8 @@ function createDefaultCohabitationMeta(): CityResidentCohabitationMeta {
 }
 
 export function generateCityResidentsState(
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  playerExclude?: PlayerResidentExclusion
 ): CityResidentsSaveState {
   const genders: ResidentGender[] = pickDistinct(
     [
@@ -1001,7 +1053,7 @@ export function generateCityResidentsState(
     ],
     TARGET_CITY_RESIDENTS_COUNT
   );
-  const pickedEntries = pickCatalogEntriesForGenders(genders);
+  const pickedEntries = pickCatalogEntriesForGenders(genders, new Set(), playerExclude);
   const houseSlots = allocateNeighborhoodLots(TARGET_CITY_RESIDENTS_COUNT);
 
   const vendorIndex = Math.floor(Math.random() * TARGET_CITY_RESIDENTS_COUNT);

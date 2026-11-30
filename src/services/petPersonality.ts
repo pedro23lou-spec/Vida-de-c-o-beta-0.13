@@ -2,6 +2,8 @@ import type {
   AcquiredTraitInfo,
   EvolutionStage,
   InitialTemperament,
+  PetArchetypeId,
+  PetCreatorTraitId,
   PetGender,
   PetPersonalityCounters,
   PetSkills,
@@ -47,6 +49,254 @@ export const TEMPERAMENT_OPTIONS: Array<{
     shortDesc: 'Curioso, analítico e reflexivo com as palavras.',
   },
 ];
+
+export interface PetCreatorTraitOption {
+  id: PetCreatorTraitId;
+  label: string;
+  shortDesc: string;
+  archetypeWeights: Partial<Record<PetArchetypeId, number>>;
+  traitBoosts: Partial<PetTraits>;
+}
+
+export const PET_CREATOR_TRAIT_CATALOG: PetCreatorTraitOption[] = [
+  {
+    id: 'alegre',
+    label: 'Alegre',
+    shortDesc: 'Espalha alto-astral pela casa e adora novidades.',
+    archetypeWeights: { fofinho: 2, zoeiro: 1, sortudo: 1 },
+    traitBoosts: { carinhoso: 10, curioso: 6 },
+  },
+  {
+    id: 'sonolento',
+    label: 'Sonolento',
+    shortDesc: 'Busca a caminha mais cedo e ama cochilos longos.',
+    archetypeWeights: { sonolento: 3 },
+    traitBoosts: { preguicoso: 14 },
+  },
+  {
+    id: 'triste',
+    label: 'Sensível / Melancólico',
+    shortDesc: 'Sente tudo com intensidade e valoriza muito carinho.',
+    archetypeWeights: { melancolico: 3, fofinho: 1 },
+    traitBoosts: { filosofo: 10, carinhoso: 8 },
+  },
+  {
+    id: 'feliz',
+    label: 'Feliz',
+    shortDesc: 'Mantém o bom humor com facilidade e celebra conquistas.',
+    archetypeWeights: { fofinho: 2, sortudo: 2 },
+    traitBoosts: { carinhoso: 9, artistico: 5 },
+  },
+  {
+    id: 'sortudo',
+    label: 'Sortudo',
+    shortDesc: 'Atrai pequenos golpes de sorte, inspiração e bons achados.',
+    archetypeWeights: { sortudo: 3, descolado: 1 },
+    traitBoosts: { curioso: 8, competitivo: 6 },
+  },
+  {
+    id: 'zoeiro',
+    label: 'Zoeiro',
+    shortDesc: 'Faz graça, prefere jogos no PC e comentários espirituosos.',
+    archetypeWeights: { zoeiro: 3, descolado: 1 },
+    traitBoosts: { competitivo: 10, curioso: 8 },
+  },
+  {
+    id: 'rabugento',
+    label: 'Rabugento',
+    shortDesc: 'Resmunga antes de ceder, mas vira um aliado fiel.',
+    archetypeWeights: { rabugento: 3 },
+    traitBoosts: { trabalhador: 8, competitivo: 6 },
+  },
+  {
+    id: 'carinhoso',
+    label: 'Carinhoso',
+    shortDesc: 'Procura cafuné e responde com afeto rapidamente.',
+    archetypeWeights: { fofinho: 3 },
+    traitBoosts: { carinhoso: 14 },
+  },
+  {
+    id: 'descolado',
+    label: 'Descolado',
+    shortDesc: 'Curte estilo próprio, música, passeios e clima leve.',
+    archetypeWeights: { descolado: 3, zoeiro: 1 },
+    traitBoosts: { artistico: 8, curioso: 6 },
+  },
+  {
+    id: 'ativo',
+    label: 'Ativo',
+    shortDesc: 'Ama correr no quintal, jogar bola e ir ao parque.',
+    archetypeWeights: { ativo: 3 },
+    traitBoosts: { competitivo: 12, trabalhador: 6 },
+  },
+  {
+    id: 'curioso',
+    label: 'Curioso',
+    shortDesc: 'Investiga cada canto da casa e pesquisa na internet.',
+    archetypeWeights: { intelectual: 2, sortudo: 1, zoeiro: 1 },
+    traitBoosts: { curioso: 14, nerd: 6 },
+  },
+  {
+    id: 'criativo',
+    label: 'Criativo',
+    shortDesc: 'Prefere o cavalete, violão e anotações no diário.',
+    archetypeWeights: { fofinho: 1, intelectual: 2, descolado: 1 },
+    traitBoosts: { artistico: 14, filosofo: 6 },
+  },
+  {
+    id: 'preguicoso',
+    label: 'Preguiçoso',
+    shortDesc: 'Prefere sofá, TV e conforto sem pressa.',
+    archetypeWeights: { sonolento: 2, melancolico: 1 },
+    traitBoosts: { preguicoso: 14 },
+  },
+  {
+    id: 'intelectual',
+    label: 'Intelectual',
+    shortDesc: 'Analítico, adora livros, laboratório e reflexões.',
+    archetypeWeights: { intelectual: 3 },
+    traitBoosts: { nerd: 14, filosofo: 10 },
+  },
+  {
+    id: 'corajoso',
+    label: 'Corajoso',
+    shortDesc: 'Encara turnos de trabalho, bicos e desafios com garra.',
+    archetypeWeights: { ativo: 2, rabugento: 1, sortudo: 1 },
+    traitBoosts: { trabalhador: 14, competitivo: 6 },
+  },
+];
+
+export const MIN_CREATOR_TRAITS = 5;
+
+export const PET_ARCHETYPE_CATALOG: Record<
+  PetArchetypeId,
+  {
+    label: string;
+    initialTemperament: InitialTemperament;
+    effectSummary: string;
+  }
+> = {
+  fofinho: {
+    label: 'Pet Fofinho',
+    initialTemperament: 'fofinho',
+    effectSummary: 'Valoriza afeto, diário acolhedor e desejos ligados a carinho e casa.',
+  },
+  zoeiro: {
+    label: 'Pet Zoeiro',
+    initialTemperament: 'descolado',
+    effectSummary: 'Busca jogos, fliperama e conversas bem-humoradas com tiradas rápidas.',
+  },
+  descolado: {
+    label: 'Pet Descolado',
+    initialTemperament: 'descolado',
+    effectSummary: 'Combina estilo próprio, música e curiosidade espontânea pelo bairro.',
+  },
+  rabugento: {
+    label: 'Pet Rabugento',
+    initialTemperament: 'rabugento',
+    effectSummary: 'Resmungão e direto no início, mas firme no trabalho e muito leal.',
+  },
+  sonolento: {
+    label: 'Pet Sonolento',
+    initialTemperament: 'fofinho',
+    effectSummary: 'Procura descanso mais cedo, ama TV, sofá e sonecas confortáveis.',
+  },
+  ativo: {
+    label: 'Pet Ativo',
+    initialTemperament: 'descolado',
+    effectSummary: 'Cheio de energia para bola, quintal, parque e turnos na cidade.',
+  },
+  intelectual: {
+    label: 'Pet Intelectual',
+    initialTemperament: 'intelectual',
+    effectSummary: 'Prefere computador, livros, cavalete e reflexões profundas no diário.',
+  },
+  sortudo: {
+    label: 'Pet Sortudo',
+    initialTemperament: 'descolado',
+    effectSummary: 'Pequenos bônus de inspiração e disposição nas atividades da rotina.',
+  },
+  melancolico: {
+    label: 'Pet Sensível',
+    initialTemperament: 'fofinho',
+    effectSummary: 'Expressa emoções profundas e recupera bem o astral com conforto e afeto.',
+  },
+};
+
+export function getPetAgeLabel(age?: number): string {
+  const safeAge = typeof age === 'number' && Number.isFinite(age) ? Math.max(1, Math.min(25, Math.round(age))) : 2;
+  return safeAge === 1 ? '1 ano' : `${safeAge} anos`;
+}
+
+export function getCreatorTraitLabels(traits?: PetCreatorTraitId[]): string[] {
+  if (!Array.isArray(traits) || traits.length === 0) return [];
+  const map = new Map(PET_CREATOR_TRAIT_CATALOG.map((item) => [item.id, item.label]));
+  return traits.map((id) => map.get(id)).filter((label): label is string => Boolean(label));
+}
+
+export function computePetArchetypeAndProfile(selectedTraits: PetCreatorTraitId[]): {
+  archetypeId: PetArchetypeId;
+  petTypeLabel: string;
+  initialTemperament: InitialTemperament;
+  effectSummary: string;
+  initialTraits: PetTraits;
+} {
+  const scores: Record<PetArchetypeId, number> = {
+    fofinho: 0,
+    zoeiro: 0,
+    descolado: 0,
+    rabugento: 0,
+    sonolento: 0,
+    ativo: 0,
+    intelectual: 0,
+    sortudo: 0,
+    melancolico: 0,
+  };
+
+  const baseTraits: PetTraits = {
+    curioso: 20,
+    nerd: 16,
+    filosofo: 16,
+    artistico: 20,
+    carinhoso: 24,
+    trabalhador: 18,
+    preguicoso: 14,
+    competitivo: 14,
+  };
+
+  for (const traitId of selectedTraits) {
+    const def = PET_CREATOR_TRAIT_CATALOG.find((item) => item.id === traitId);
+    if (!def) continue;
+    for (const [archKey, weight] of Object.entries(def.archetypeWeights) as Array<
+      [PetArchetypeId, number]
+    >) {
+      scores[archKey] += weight;
+    }
+    for (const [traitKey, boost] of Object.entries(def.traitBoosts) as Array<
+      [keyof PetTraits, number]
+    >) {
+      baseTraits[traitKey] = Math.min(85, Math.round(baseTraits[traitKey] + boost));
+    }
+  }
+
+  let bestArchetype: PetArchetypeId = 'fofinho';
+  let bestScore = -1;
+  for (const archKey of Object.keys(scores) as PetArchetypeId[]) {
+    if (scores[archKey] > bestScore) {
+      bestScore = scores[archKey];
+      bestArchetype = archKey;
+    }
+  }
+
+  const meta = PET_ARCHETYPE_CATALOG[bestArchetype];
+  return {
+    archetypeId: bestArchetype,
+    petTypeLabel: meta.label,
+    initialTemperament: meta.initialTemperament,
+    effectSummary: meta.effectSummary,
+    initialTraits: baseTraits,
+  };
+}
 
 export function getGenderMeta(gender: PetGender) {
   if (gender === 'feminino') {
@@ -206,7 +456,10 @@ function pickNonRepeatingLocalLine(key: string, options: string[]): string {
 }
 
 export function getLocalPetLine(
-  pet: Pick<PetState, 'gender' | 'initialTemperament' | 'affinity' | 'grumpyTimer' | 'hygiene'>,
+  pet: Pick<
+    PetState,
+    'gender' | 'initialTemperament' | 'affinity' | 'grumpyTimer' | 'hygiene' | 'creatorTraits'
+  >,
   kind:
     | 'grumpy_pet'
     | 'happy_pet'
@@ -220,7 +473,29 @@ export function getLocalPetLine(
   const gm = getGenderMeta(pet.gender);
   const stage = getEvolutionStage(pet.affinity);
   const temp = pet.initialTemperament;
+  const traits = pet.creatorTraits ?? [];
   const key = `${temp}:${stage}:${kind}:${adultMode ? '18' : 'std'}`;
+
+  if (kind === 'happy_pet' && traits.length > 0 && Math.random() < 0.35) {
+    if (traits.includes('zoeiro')) {
+      return pickNonRepeatingLocalLine(`${key}:zoeiro`, [
+        `Aí sim, respeito máximo! Mais um carinho e eu já peço biscoito.`,
+        `Hehe, mandou bem nesse cafuné, humana/humano de responsa!`,
+      ]);
+    }
+    if (traits.includes('sonolento')) {
+      return pickNonRepeatingLocalLine(`${key}:sonolento`, [
+        `Hmm... que carinho bom, deu até vontade de fechar o olhinho.`,
+        `Desse jeito vou dormir em pé aqui mesmo...`,
+      ]);
+    }
+    if (traits.includes('sortudo')) {
+      return pickNonRepeatingLocalLine(`${key}:sortudo`, [
+        `Hoje o dia tá com cara de sorte grande, ainda mais com esse carinho!`,
+        `Sinto que hoje só vem coisa boa pela frente!`,
+      ]);
+    }
+  }
 
   if (adultMode && (pet.grumpyTimer > 0 || pet.affinity < 26)) {
     if (kind === 'dirty') {

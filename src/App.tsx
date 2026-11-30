@@ -10,7 +10,10 @@ import { ChatDrawer } from './components/ChatDrawer';
 import { CityMapModal, type CityPlaceId } from './components/CityMapModal';
 import { CleaningMinigameModal } from './components/CleaningMinigameModal';
 import { CollaborativeCanvasModal } from './components/CollaborativeCanvasModal';
-import { CompanionCreatorModal } from './components/CompanionCreatorModal';
+import {
+  CompanionCreatorModal,
+  type CompanionConfirmPayload,
+} from './components/CompanionCreatorModal';
 import { CookingMinigameModal } from './components/CookingMinigameModal';
 import { DiaryLockpickMinigameModal } from './components/DiaryLockpickMinigameModal';
 import { DiaryModal, type DiaryViewPhase } from './components/DiaryModal';
@@ -176,9 +179,13 @@ import type {
   ParkOutingActivityId,
   ParkOutingMode,
   PetAppearance,
+  PetArchetypeId,
+  PetCreatorTraitId,
   PetGender,
   PetMemoryEngineState,
   PetPersonalityCounters,
+  PetResidentEarTrait,
+  PetResidentSpecies,
   PetSkills,
   PetState,
   PetTraits,
@@ -237,9 +244,13 @@ import {
   sanitizeShortTermMemories,
 } from './services/curiosityMemory';
 import {
+  AI_OFFLINE_MODE_STORAGE_KEY,
+  buildLocalChatReply,
   chatWithPet,
   collaborativePaintArtwork,
   discoverPetKnowledge,
+  isAiOfflineMode,
+  setAiOfflineMode,
   summarizePetMemory,
   writePetDiary,
 } from './services/geminiService';
@@ -266,7 +277,10 @@ import {
 } from './services/booksAndAchievements';
 import {
   DEFAULT_PERSONALITY_COUNTERS,
+  PET_ARCHETYPE_CATALOG,
+  PET_CREATOR_TRAIT_CATALOG,
   getAcquiredTraitLabels,
+  getCreatorTraitLabels,
   getFreeWillRefusalLine,
   getGenderMeta,
   getLocalPetLine,
@@ -740,14 +754,27 @@ function createDefaultPet(
   overrides?: Partial<
     Pick<
       PetState,
-      'name' | 'gender' | 'initialTemperament' | 'appearance' | 'traits' | 'bubbleText'
+      | 'name'
+      | 'gender'
+      | 'age'
+      | 'initialTemperament'
+      | 'creatorTraits'
+      | 'petArchetype'
+      | 'petTypeLabel'
+      | 'appearance'
+      | 'traits'
+      | 'bubbleText'
     >
   >
 ): PetState {
   return {
     name: overrides?.name ?? 'Pipoca',
     gender: overrides?.gender ?? 'masculino',
+    age: overrides?.age ?? 2,
     initialTemperament: overrides?.initialTemperament ?? 'fofinho',
+    creatorTraits: overrides?.creatorTraits ? [...overrides.creatorTraits] : [],
+    petArchetype: overrides?.petArchetype,
+    petTypeLabel: overrides?.petTypeLabel,
     appearance: overrides?.appearance ? { ...overrides.appearance } : { ...DEFAULT_APPEARANCE },
     x: 540,
     y: 620,
@@ -833,6 +860,35 @@ const VALID_ACCESSORIES = new Set<AccessoryStyle>([
   'headphones',
   'none',
 ]);
+const VALID_RESIDENT_SPECIES = new Set<PetResidentSpecies>([
+  'dog_floppy',
+  'dog_perky',
+  'cat',
+  'rabbit',
+  'fox',
+  'bear',
+  'panda',
+  'hamster',
+  'raccoon',
+  'capybara',
+  'owl',
+  'duck_bird',
+  'turtle',
+  'axolotl',
+  'mini_dragon',
+  'magic_creature',
+]);
+const VALID_RESIDENT_EAR_TRAITS = new Set<PetResidentEarTrait>([
+  'default',
+  'spotted',
+  'striped',
+  'tufted',
+  'starry',
+  'fluffy',
+]);
+const VALID_CREATOR_TRAITS = new Set<PetCreatorTraitId>(
+  PET_CREATOR_TRAIT_CATALOG.map((item) => item.id)
+);
 
 function sanitizeStoredAppearance(raw: unknown): PetAppearance {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_APPEARANCE };
@@ -875,6 +931,16 @@ function sanitizeStoredAppearance(raw: unknown): PetAppearance {
     accessory = obj.accessory as AccessoryStyle;
   }
 
+  const species =
+    typeof obj.species === 'string' && VALID_RESIDENT_SPECIES.has(obj.species as PetResidentSpecies)
+      ? (obj.species as PetResidentSpecies)
+      : undefined;
+  const earTrait =
+    typeof obj.earTrait === 'string' &&
+    VALID_RESIDENT_EAR_TRAITS.has(obj.earTrait as PetResidentEarTrait)
+      ? (obj.earTrait as PetResidentEarTrait)
+      : undefined;
+
   return {
     primaryColor:
       typeof obj.primaryColor === 'string' ? obj.primaryColor : DEFAULT_APPEARANCE.primaryColor,
@@ -895,6 +961,14 @@ function sanitizeStoredAppearance(raw: unknown): PetAppearance {
       typeof obj.descriptionPrompt === 'string'
         ? obj.descriptionPrompt
         : DEFAULT_APPEARANCE.descriptionPrompt,
+    ...(typeof obj.catalogId === 'string' && obj.catalogId.trim()
+      ? { catalogId: obj.catalogId.trim() }
+      : {}),
+    ...(species ? { species } : {}),
+    ...(typeof obj.speciesLabel === 'string' && obj.speciesLabel.trim()
+      ? { speciesLabel: obj.speciesLabel.trim().slice(0, 48) }
+      : {}),
+    ...(earTrait ? { earTrait } : {}),
   };
 }
 
@@ -996,6 +1070,30 @@ function loadStoredPet(): PetState {
     const restoredState =
       parsed.state === 'WORKING' || parsed.state === 'SLEEPING' ? parsed.state : 'WANDERING';
 
+    const age =
+      typeof parsed.age === 'number' && Number.isFinite(parsed.age)
+        ? Math.max(1, Math.min(25, Math.round(parsed.age)))
+        : fallback.age;
+
+    const creatorTraits: PetCreatorTraitId[] = Array.isArray(parsed.creatorTraits)
+      ? parsed.creatorTraits.filter(
+          (id): id is PetCreatorTraitId =>
+            typeof id === 'string' && VALID_CREATOR_TRAITS.has(id as PetCreatorTraitId)
+        )
+      : [];
+
+    const petArchetype: PetArchetypeId | undefined =
+      typeof parsed.petArchetype === 'string' && parsed.petArchetype in PET_ARCHETYPE_CATALOG
+        ? (parsed.petArchetype as PetArchetypeId)
+        : undefined;
+
+    const petTypeLabel =
+      typeof parsed.petTypeLabel === 'string' && parsed.petTypeLabel.trim()
+        ? parsed.petTypeLabel.trim().slice(0, 48)
+        : petArchetype
+          ? PET_ARCHETYPE_CATALOG[petArchetype].label
+          : undefined;
+
     return {
       ...fallback,
       name:
@@ -1003,7 +1101,11 @@ function loadStoredPet(): PetState {
           ? parsed.name.trim().slice(0, 24)
           : fallback.name,
       gender,
+      age,
       initialTemperament,
+      creatorTraits,
+      petArchetype,
+      petTypeLabel,
       appearance: sanitizeStoredAppearance(parsed.appearance),
       x,
       y,
@@ -1967,7 +2069,10 @@ export default function App() {
   const [hudStats, setHudStats] = useState({
     name: petRef.current.name,
     gender: petRef.current.gender,
+    age: petRef.current.age ?? 2,
     initialTemperament: petRef.current.initialTemperament,
+    petTypeLabel: petRef.current.petTypeLabel,
+    creatorTraits: petRef.current.creatorTraits ?? [],
     hunger: petRef.current.hunger,
     energy: petRef.current.energy,
     mentalEnergy: petRef.current.mentalEnergy,
@@ -2258,6 +2363,9 @@ export default function App() {
   );
   const adultModeRef = useRef<boolean>(adultMode);
   adultModeRef.current = adultMode;
+  const [aiOfflineMode, setAiOfflineModeState] = useState<boolean>(() => isAiOfflineMode());
+  const aiOfflineModeRef = useRef<boolean>(aiOfflineMode);
+  aiOfflineModeRef.current = aiOfflineMode;
   const [ringingPhoneCall, setRingingPhoneCall] = useState<ActivePhoneCall | null>(null);
   const ringingPhoneCallRef = useRef<ActivePhoneCall | null>(null);
   ringingPhoneCallRef.current = ringingPhoneCall;
@@ -3121,7 +3229,11 @@ export default function App() {
         JSON.stringify({
           name: p.name,
           gender: p.gender,
+          age: p.age ?? 2,
           initialTemperament: p.initialTemperament,
+          creatorTraits: p.creatorTraits ?? [],
+          petArchetype: p.petArchetype,
+          petTypeLabel: p.petTypeLabel,
           appearance: p.appearance,
           x: p.x,
           y: p.y,
@@ -4025,7 +4137,10 @@ export default function App() {
       setHudStats({
         name: pet.name,
         gender: pet.gender,
+        age: pet.age ?? 2,
         initialTemperament: pet.initialTemperament,
+        petTypeLabel: pet.petTypeLabel,
+        creatorTraits: pet.creatorTraits ?? [],
         hunger: pet.hunger,
         energy: pet.energy,
         mentalEnergy: pet.mentalEnergy,
@@ -4805,6 +4920,11 @@ export default function App() {
         finalizeCollabArtwork(fallback, true);
       };
 
+      if (isAiOfflineMode()) {
+        runFallback();
+        return;
+      }
+
       try {
         const timeoutPromise = new Promise<null>((resolve) => {
           window.setTimeout(() => resolve(null), 12000);
@@ -4887,7 +5007,7 @@ export default function App() {
         let traitDelta = 3;
         let usedGeminiAi = false;
 
-        if (batteryNow.energy > AUTO_PC_BATTERY_RESERVE) {
+        if (!isAiOfflineMode() && batteryNow.energy > AUTO_PC_BATTERY_RESERVE) {
           const res = await discoverPetKnowledge({
             petName: petSnapshot.name,
             gender: petSnapshot.gender,
@@ -5074,37 +5194,52 @@ export default function App() {
       try {
         const mood = describePetMood(pet);
         const previousTopics = discoveriesRef.current.slice(0, 8).map((d) => d.topic);
-        const res = await discoverPetKnowledge({
-          petName: pet.name,
-          gender: pet.gender,
-          initialTemperament: pet.initialTemperament,
-          affinity: pet.affinity,
-          hygiene: pet.hygiene ?? 100,
-          mood,
-          traits: pet.traits,
-          previousTopics,
-          petMemoryFacts: formatPetMemoryForPrompt(petMemoryEngineRef.current),
-        });
+        let resolvedTopic = '';
+        let resolvedLearned = '';
+        let traitKey: TraitKey = 'curioso';
+        let traitDelta = 3;
 
-        if (!res.ok || !res.data.topic || !res.data.learned) {
-          if (!res.ok && (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')) {
-            showSafeApiBanner(res.error);
+        if (isAiOfflineMode()) {
+          const localFact = buildLocalCuriosityDiscovery('pesquisa', previousTopics);
+          resolvedTopic = localFact.topic;
+          resolvedLearned = localFact.learned;
+          traitKey = localFact.traitKey;
+          traitDelta = localFact.traitDelta;
+        } else {
+          const res = await discoverPetKnowledge({
+            petName: pet.name,
+            gender: pet.gender,
+            initialTemperament: pet.initialTemperament,
+            affinity: pet.affinity,
+            hygiene: pet.hygiene ?? 100,
+            mood,
+            traits: pet.traits,
+            previousTopics,
+            petMemoryFacts: formatPetMemoryForPrompt(petMemoryEngineRef.current),
+          });
+
+          if (!res.ok || !res.data.topic || !res.data.learned) {
+            if (!res.ok && (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')) {
+              showSafeApiBanner(res.error);
+            }
+            pet.activeComputerActivity = null;
+            pet.state = 'WANDERING';
+            pet.targetFurnitureId = null;
+            pet.bubbleText = 'A internet deu uma travada agora...';
+            pet.bubbleKind = 'thought';
+            pet.bubbleTimer = 3.0;
+            return;
           }
-          pet.activeComputerActivity = null;
-          pet.state = 'WANDERING';
-          pet.targetFurnitureId = null;
-          pet.bubbleText = 'A internet deu uma travada agora...';
-          pet.bubbleKind = 'thought';
-          pet.bubbleTimer = 3.0;
-          return;
+          resolvedTopic = res.data.topic;
+          resolvedLearned = res.data.learned;
+          traitKey = res.data.traitKey ?? 'curioso';
+          traitDelta = res.data.traitDelta ?? 3;
         }
 
-        const traitKey: TraitKey = res.data.traitKey ?? 'curioso';
-        const traitDelta = res.data.traitDelta ?? 3;
         const newDisc: DiscoveryEntry = {
           id: `disc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          topic: res.data.topic,
-          learned: res.data.learned,
+          topic: resolvedTopic,
+          learned: resolvedLearned,
           traitKey,
           traitDelta,
           mood,
@@ -5117,8 +5252,8 @@ export default function App() {
         setDiscoveries((prev) => [newDisc, ...prev]);
         pushShortTermMemory(pet, {
           category: 'pesquisa',
-          observation: `Pesquisei "${res.data.topic}" no PC por sugestão sua.`,
-          nextPullTopic: `relacionar "${res.data.topic.slice(0, 48)}" com o nosso dia`,
+          observation: `Pesquisei "${resolvedTopic}" no PC por sugestão sua.`,
+          nextPullTopic: `relacionar "${resolvedTopic.slice(0, 48)}" com o nosso dia`,
         });
         setGalleryTab('discoveries');
         setHasUnreadGallery(true);
@@ -5142,14 +5277,14 @@ export default function App() {
           );
         }
         pet.pendingDiaryEntry = true;
-        pushPetMemory(pet, `Pesquisei sobre "${res.data.topic}" no PC por sugestão do humano!`);
+        pushPetMemory(pet, `Pesquisei sobre "${resolvedTopic}" no PC por sugestão do humano!`);
         pet.activeComputerActivity = null;
         pet.state = 'CALLING_PLAYER';
         pet.stateTimer = 4.6;
         pet.targetFurnitureId = null;
         pet.computerCooldown = 50;
         pet.isLookingAtScreen = true;
-        pet.bubbleText = `Ei! Olha o que eu descobri: "${res.data.topic}"!`;
+        pet.bubbleText = `Ei! Olha o que eu descobri: "${resolvedTopic}"!`;
         pet.bubbleKind = 'speech';
         pet.bubbleTimer = 5.0;
         lastSpokenBubbleRef.current = pet.bubbleText;
@@ -5256,6 +5391,7 @@ export default function App() {
       let entryContent = '';
 
       if (
+        !isAiOfflineMode() &&
         milestone.isMilestone &&
         !chatActiveRef.current &&
         canUseDiaryAiLayer(milestone.signature)
@@ -5263,7 +5399,10 @@ export default function App() {
         const res = await writePetDiary({
           petName: petSnapshot.name,
           gender: petSnapshot.gender,
+          age: petSnapshot.age,
           initialTemperament: petSnapshot.initialTemperament,
+          petTypeLabel: petSnapshot.petTypeLabel,
+          creatorTraits: getCreatorTraitLabels(petSnapshot.creatorTraits),
           mood,
           affinity: petSnapshot.affinity,
           hunger: petSnapshot.hunger,
@@ -5354,7 +5493,7 @@ export default function App() {
 
   const runBackgroundMemoryUpdate = useCallback(
     async (recentMessages: ChatMessage[]) => {
-      if (memoryInFlightRef.current) return;
+      if (isAiOfflineMode() || memoryInFlightRef.current) return;
       memoryInFlightRef.current = true;
       try {
         const pet = petRef.current;
@@ -5524,69 +5663,109 @@ export default function App() {
           gender: pet.gender,
         });
 
-        const res = await chatWithPet({
-          message: text,
-          petName: pet.name,
-          gender: pet.gender,
-          initialTemperament: pet.initialTemperament,
-          mood,
-          affinity: pet.affinity,
-          hunger: pet.hunger,
-          energy: pet.energy,
-          hygiene: pet.hygiene ?? 100,
-          health: pet.health,
-          isGrumpy: pet.grumpyTimer > 0 || pet.affinity < 26 || (pet.hygiene ?? 100) < 25,
-          weather: weatherRef.current,
-          timeOfDay: timeOfDayRef.current,
-          bathroomUrgency: Math.round(pet.bathroomUrgency ?? 0),
-          embarrassedTimer: Math.round(pet.embarrassedTimer ?? 0),
-          messCount: messesRef.current.length,
-          dirtyDishes: dirtyDishesRef.current,
-          houseComfortScore: comfortNow.score,
-          houseComfortLabel: comfortNow.label,
-          brokenItems,
-          acquiredTraits,
-          longTermMemory: pet.longTermMemory,
-          shortTermMemories: shortTermMemoryStrings,
-          questionedDiscovery: options?.questionedDiscovery
-            ? {
-                topic: options.questionedDiscovery.topic,
-                learned: options.questionedDiscovery.learned,
-                howItStarted: options.questionedDiscovery.howItStarted,
-              }
-            : undefined,
-          recentArtTitles,
-          recentDiscoveryTitles,
-          recentEvents: pet.recentEvents.slice(0, 4),
-          history: chatMessages.slice(-6),
-          adultMode: adultModeRef.current,
-          petMemoryFacts: formatPetMemoryForPrompt(petMemoryEngineRef.current),
-        });
+        let replyText = '';
+        let replyAffinityDelta = 2;
+        let replyTraitKey: TraitKey | undefined;
+        let replyTraitDelta = 0;
 
-        if (!res.ok || !res.data.reply) {
-          if (options?.questionedDiscovery && !res.ok && (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')) {
-            const localReply = buildLocalQuestionReply(pet, options.questionedDiscovery);
-            const fallbackMsg: ChatMessage = {
-              id: `msg-${Date.now()}-p`,
-              sender: 'pet',
-              text: localReply,
-              createdAt: Date.now(),
-            };
-            appendChatMessageUnique(fallbackMsg);
-            soundFx.playChatReply();
-            pet.bubbleText = localReply.length > 72 ? `${localReply.slice(0, 69)}...` : localReply;
-            pet.bubbleKind = 'speech';
-            pet.bubbleTimer = 4.5;
+        if (isAiOfflineMode()) {
+          const localChat = buildLocalChatReply({
+            message: text,
+            petName: pet.name,
+            gender: pet.gender,
+            age: pet.age,
+            initialTemperament: pet.initialTemperament,
+            petTypeLabel: pet.petTypeLabel,
+            creatorTraits: pet.creatorTraits,
+            affinity: pet.affinity,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            hygiene: pet.hygiene ?? 100,
+            isGrumpy: pet.grumpyTimer > 0 || pet.affinity < 26 || (pet.hygiene ?? 100) < 25,
+            adultMode: adultModeRef.current,
+            questionedDiscovery: options?.questionedDiscovery,
+          });
+          replyText = localChat.reply;
+          replyAffinityDelta = localChat.affinityDelta;
+          replyTraitKey = localChat.traitKey;
+          replyTraitDelta = localChat.traitDelta;
+        } else {
+          const res = await chatWithPet({
+            message: text,
+            petName: pet.name,
+            gender: pet.gender,
+            age: pet.age,
+            initialTemperament: pet.initialTemperament,
+            petTypeLabel: pet.petTypeLabel,
+            creatorTraits: getCreatorTraitLabels(pet.creatorTraits),
+            mood,
+            affinity: pet.affinity,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            hygiene: pet.hygiene ?? 100,
+            health: pet.health,
+            isGrumpy: pet.grumpyTimer > 0 || pet.affinity < 26 || (pet.hygiene ?? 100) < 25,
+            weather: weatherRef.current,
+            timeOfDay: timeOfDayRef.current,
+            bathroomUrgency: Math.round(pet.bathroomUrgency ?? 0),
+            embarrassedTimer: Math.round(pet.embarrassedTimer ?? 0),
+            messCount: messesRef.current.length,
+            dirtyDishes: dirtyDishesRef.current,
+            houseComfortScore: comfortNow.score,
+            houseComfortLabel: comfortNow.label,
+            brokenItems,
+            acquiredTraits,
+            longTermMemory: pet.longTermMemory,
+            shortTermMemories: shortTermMemoryStrings,
+            questionedDiscovery: options?.questionedDiscovery
+              ? {
+                  topic: options.questionedDiscovery.topic,
+                  learned: options.questionedDiscovery.learned,
+                  howItStarted: options.questionedDiscovery.howItStarted,
+                }
+              : undefined,
+            recentArtTitles,
+            recentDiscoveryTitles,
+            recentEvents: pet.recentEvents.slice(0, 4),
+            history: chatMessages.slice(-6),
+            adultMode: adultModeRef.current,
+            petMemoryFacts: formatPetMemoryForPrompt(petMemoryEngineRef.current),
+          });
+
+          if (!res.ok || !res.data.reply) {
+            if (
+              options?.questionedDiscovery &&
+              !res.ok &&
+              (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')
+            ) {
+              const localReply = buildLocalQuestionReply(pet, options.questionedDiscovery);
+              const fallbackMsg: ChatMessage = {
+                id: `msg-${Date.now()}-p`,
+                sender: 'pet',
+                text: localReply,
+                createdAt: Date.now(),
+              };
+              appendChatMessageUnique(fallbackMsg);
+              soundFx.playChatReply();
+              pet.bubbleText = localReply.length > 72 ? `${localReply.slice(0, 69)}...` : localReply;
+              pet.bubbleKind = 'speech';
+              pet.bubbleTimer = 4.5;
+              return;
+            }
+            const errText = res.ok
+              ? 'Seu pet ficou pensativo e não concluiu a resposta. Tente novamente!'
+              : res.error;
+            setChatError(errText);
+            if (!res.ok && (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')) {
+              showSafeApiBanner(errText);
+            }
             return;
           }
-          const errText = res.ok
-            ? 'Seu pet ficou pensativo e não concluiu a resposta. Tente novamente!'
-            : res.error;
-          setChatError(errText);
-          if (!res.ok && (res.code === 'NO_API_KEY' || res.code === 'INVALID_API_KEY')) {
-            showSafeApiBanner(errText);
-          }
-          return;
+
+          replyText = res.data.reply;
+          replyAffinityDelta = Math.max(2, res.data.affinityDelta ?? 2);
+          replyTraitKey = res.data.traitKey;
+          replyTraitDelta = res.data.traitDelta ?? 0;
         }
 
         handleConsumeSocialBattery(1);
@@ -5594,7 +5773,7 @@ export default function App() {
         const petMsg: ChatMessage = {
           id: `msg-${Date.now()}-p`,
           sender: 'pet',
-          text: res.data.reply,
+          text: replyText,
           createdAt: Date.now(),
         };
         appendChatMessageUnique(petMsg);
@@ -5604,7 +5783,7 @@ export default function App() {
         setPetMemoryEngine((prev) => {
           const next = cacheAiStyleSample(prev, {
             source: 'chat',
-            body: res.data.reply,
+            body: replyText,
             mood,
             speechCategory: pet.grumpyTimer > 0 ? 'bronca_sujeira' : 'humor_alto',
           });
@@ -5612,9 +5791,9 @@ export default function App() {
           return next;
         });
 
-        const affDelta = applyAffinityGain(pet, Math.max(2, res.data.affinityDelta ?? 2));
-        if (res.data.traitKey && res.data.traitDelta) {
-          applyTraitGain(pet, res.data.traitKey, res.data.traitDelta);
+        const affDelta = applyAffinityGain(pet, replyAffinityDelta);
+        if (replyTraitKey && replyTraitDelta) {
+          applyTraitGain(pet, replyTraitKey, replyTraitDelta);
         }
         incrementPersonalityCounter(pet, 'affectionAndCare', 1);
         if (pet.grumpyTimer > 0) {
@@ -5637,7 +5816,7 @@ export default function App() {
         pushPetMemory(pet, `Conversei com o humano sobre: "${text.slice(0, 50)}"`);
 
         pet.bubbleText =
-          res.data.reply.length > 72 ? `${res.data.reply.slice(0, 69)}...` : res.data.reply;
+          replyText.length > 72 ? `${replyText.slice(0, 69)}...` : replyText;
         pet.bubbleKind = 'speech';
         pet.bubbleTimer = 4.2;
 
@@ -5649,14 +5828,14 @@ export default function App() {
           pet.state !== 'BATHING'
         ) {
           triggerScreenApproachRef.current?.('approach_no_knock', 'reactive_speech', {
-            customText: res.data.reply,
+            customText: replyText,
             customTone: pet.grumpyTimer > 0 || pet.affinity < 30 ? 'grumpy' : 'funny',
             customLineId: `chat_${Date.now()}`,
             actionKind: 'acknowledge',
           });
         }
 
-        if (shouldSummarizeMemory) {
+        if (shouldSummarizeMemory && !isAiOfflineMode()) {
           void runBackgroundMemoryUpdate([...chatMessages.slice(-6), userMsg, petMsg]);
         }
       } catch {
@@ -6505,7 +6684,10 @@ export default function App() {
         setHudStats({
           name: p.name,
           gender: p.gender,
+          age: p.age ?? 2,
           initialTemperament: p.initialTemperament,
+          petTypeLabel: p.petTypeLabel,
+          creatorTraits: p.creatorTraits ?? [],
           hunger: p.hunger,
           energy: p.energy,
           mentalEnergy: p.mentalEnergy,
@@ -15003,17 +15185,12 @@ export default function App() {
     return mappedQueue;
   })();
 
-  const handleConfirmCompanion = (payload: {
-    name: string;
-    gender: PetGender;
-    initialTemperament: InitialTemperament;
-    appearance: PetAppearance;
-    traits: PetTraits;
-    tagline: string;
-    adultMode: boolean;
-  }) => {
+  const handleConfirmCompanion = (payload: CompanionConfirmPayload) => {
     setAdultMode(payload.adultMode);
     adultModeRef.current = payload.adultMode;
+    setAiOfflineMode(payload.aiOfflineMode);
+    aiOfflineModeRef.current = payload.aiOfflineMode;
+    setAiOfflineModeState(payload.aiOfflineMode);
     const emptyFurnitureInv: OwnedFurnitureInventory = {};
     ownedFurnitureInventoryRef.current = emptyFurnitureInv;
     setOwnedFurnitureInventory(emptyFurnitureInv);
@@ -15030,7 +15207,11 @@ export default function App() {
     const freshPet = createDefaultPet({
       name: payload.name,
       gender: payload.gender,
+      age: payload.age,
       initialTemperament: payload.initialTemperament,
+      creatorTraits: payload.creatorTraits,
+      petArchetype: payload.petArchetype,
+      petTypeLabel: payload.petTypeLabel,
       appearance: payload.appearance,
       traits: payload.traits,
       bubbleText: payload.tagline,
@@ -15054,7 +15235,13 @@ export default function App() {
     const starterGarden = syncGardenPlotsForHouseTier(0);
     const freshBillState = createInitialHouseBillState();
     const freshMailboxState = createInitialMailboxState(payload.name);
-    const freshCityResidents = generateCityResidentsState(Date.now());
+    const freshCityResidents = generateCityResidentsState(Date.now(), {
+      name: payload.name,
+      catalogId: payload.appearance.catalogId,
+      species: payload.appearance.species,
+      primaryColor: payload.appearance.primaryColor,
+      secondaryColor: payload.appearance.secondaryColor,
+    });
     const freshAttendants = buildCafeteriaAttendantsFromResidents(
       freshCityResidents.residents
     );
@@ -15216,7 +15403,10 @@ export default function App() {
     setHudStats({
       name: freshPet.name,
       gender: freshPet.gender,
+      age: freshPet.age ?? 2,
       initialTemperament: freshPet.initialTemperament,
+      petTypeLabel: freshPet.petTypeLabel,
+      creatorTraits: freshPet.creatorTraits ?? [],
       hunger: freshPet.hunger,
       energy: freshPet.energy,
       mentalEnergy: freshPet.mentalEnergy,
@@ -15897,6 +16087,13 @@ export default function App() {
     setIsMuted(soundFx.isMuted());
   };
 
+  const handleToggleAiOfflineMode = useCallback(() => {
+    const next = !aiOfflineModeRef.current;
+    setAiOfflineMode(next);
+    aiOfflineModeRef.current = next;
+    setAiOfflineModeState(next);
+  }, []);
+
   const handleToggleHangArtwork = useCallback(
     (id: string) => {
       const target = artworksRef.current.find((a) => a.id === id);
@@ -15962,6 +16159,7 @@ export default function App() {
       QUICK_GIG_CHARGES_STORAGE_KEY,
       QUICK_GIG_HOURLY_CAP_STORAGE_KEY,
       HAPPINESS_DECAY_STORAGE_KEY,
+      AI_OFFLINE_MODE_STORAGE_KEY,
     ];
     try {
       for (const key of keysToBackup) {
@@ -16047,6 +16245,7 @@ export default function App() {
           QUICK_GIG_CHARGES_STORAGE_KEY,
           QUICK_GIG_HOURLY_CAP_STORAGE_KEY,
           HAPPINESS_DECAY_STORAGE_KEY,
+          AI_OFFLINE_MODE_STORAGE_KEY,
         ]);
 
         for (const key of allowedKeys) {
@@ -16132,6 +16331,9 @@ export default function App() {
         const restoredAdult = loadStoredBoolean(STORAGE_KEYS.ADULT_MODE, false);
         adultModeRef.current = restoredAdult;
         setAdultMode(restoredAdult);
+        const restoredAiOffline = isAiOfflineMode();
+        aiOfflineModeRef.current = restoredAiOffline;
+        setAiOfflineModeState(restoredAiOffline);
 
         const restoredOwnedFurn = (() => {
           try {
@@ -16374,7 +16576,10 @@ export default function App() {
         setHudStats({
           name: restoredPet.name,
           gender: restoredPet.gender,
+          age: restoredPet.age ?? 2,
           initialTemperament: restoredPet.initialTemperament,
+          petTypeLabel: restoredPet.petTypeLabel,
+          creatorTraits: restoredPet.creatorTraits ?? [],
           hunger: restoredPet.hunger,
           energy: restoredPet.energy,
           mentalEnergy: restoredPet.mentalEnergy,
@@ -16544,6 +16749,9 @@ export default function App() {
       // Ignore storage errors
     }
 
+    setAiOfflineMode(false);
+    aiOfflineModeRef.current = false;
+    setAiOfflineModeState(false);
     setTimeScale(1);
     setCreatorState({ open: true, canCancel: false });
   };
@@ -17289,6 +17497,8 @@ export default function App() {
           activeWorkXp={hudStats.activeWorkXp}
           onAbandonWorkEarly={handleAbandonWorkEarly}
           cafeteriaOpen={cafeteriaEventOpen}
+          aiOfflineMode={aiOfflineMode}
+          onToggleAiOfflineMode={handleToggleAiOfflineMode}
         />
       )}
 
@@ -18125,7 +18335,10 @@ export default function App() {
         onChangePetName={handleChangePetName}
         appearance={petRef.current.appearance}
         gender={hudStats.gender}
+        age={hudStats.age}
         initialTemperament={hudStats.initialTemperament}
+        petTypeLabel={hudStats.petTypeLabel}
+        creatorTraits={hudStats.creatorTraits}
         mood={hudStats.mood}
         affinity={hudStats.affinity}
         inspiration={hudStats.inspiration}

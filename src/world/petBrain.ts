@@ -175,12 +175,27 @@ export function describePetMood(pet: PetState): string {
     if (pet.initialTemperament === 'descolado') return `fechad${gm.suffixAO} e zueiro`;
     return `reservad${gm.suffixAO} e analítico`;
   }
+  const creatorTraits = pet.creatorTraits ?? [];
   if (pet.hunger < 35) return `${gm.hungryAdj} e dramático`;
   if (pet.mentalEnergy < 30) return `entediad${gm.suffixAO} querendo diversão`;
   if (pet.health < 40) return `meio sedentário e abatid${gm.suffixAO}`;
-  if (pet.energy < 30) return `sonolent${gm.suffixAO} e aconchegad${gm.suffixAO}`;
+  if (pet.energy < (creatorTraits.includes('sonolento') ? 38 : 30)) {
+    return `sonolent${gm.suffixAO} e aconchegad${gm.suffixAO}`;
+  }
   if (pet.inspiration > 75) return `super inspirad${gm.suffixAO} e criativo`;
   if (pet.boredom > 50) return `entediad${gm.suffixAO} procurando algo novo`;
+  if (creatorTraits.includes('triste') && pet.inspiration < 45 && pet.affinity < 75) {
+    return `sensível e pensativ${gm.suffixAO}`;
+  }
+  if (creatorTraits.includes('zoeiro')) {
+    return `zueir${gm.suffixAO} e chei${gm.suffixAO} de energia`;
+  }
+  if (creatorTraits.includes('sortudo')) {
+    return `confiante e sortud${gm.suffixAO}`;
+  }
+  if (creatorTraits.includes('ativo')) {
+    return `ativ${gm.suffixAO} e pront${gm.suffixAO} pra agito`;
+  }
   if (stage === 'parceirao') {
     return pet.initialTemperament === 'rabugento'
       ? `rabugentinho de fachada, mas ${gm.partnerTitle.toLowerCase()}`
@@ -423,14 +438,33 @@ export function sendPetToPlayMusic(pet: PetState, instrumentItem: PlacedFurnitur
 
 function chooseComputerActivity(pet: PetState, allowResearch = true): ComputerActivity {
   const highGamerNerd = pet.traits.nerd >= 65;
+  const ct = pet.creatorTraits ?? [];
   const weights: Array<{ act: ComputerActivity; w: number }> = [
     {
       act: 'gaming',
-      w: 20 + pet.traits.nerd * 0.48 + pet.traits.preguicoso * 0.3 + (highGamerNerd ? 25 : 0),
+      w:
+        20 +
+        pet.traits.nerd * 0.48 +
+        pet.traits.preguicoso * 0.3 +
+        (highGamerNerd ? 25 : 0) +
+        (ct.includes('zoeiro') ? 18 : 0),
     },
-    { act: 'videos', w: 22 + pet.traits.preguicoso * 0.4 },
-    { act: 'research', w: 24 + pet.traits.curioso * 0.5 + pet.traits.filosofo * 0.3 },
-    { act: 'sus', w: 14 + pet.traits.curioso * 0.2 },
+    {
+      act: 'videos',
+      w:
+        22 +
+        pet.traits.preguicoso * 0.4 +
+        (ct.includes('sonolento') || ct.includes('preguicoso') ? 16 : 0),
+    },
+    {
+      act: 'research',
+      w:
+        24 +
+        pet.traits.curioso * 0.5 +
+        pet.traits.filosofo * 0.3 +
+        (ct.includes('intelectual') || ct.includes('curioso') ? 20 : 0),
+    },
+    { act: 'sus', w: 14 + pet.traits.curioso * 0.2 + (ct.includes('zoeiro') ? 10 : 0) },
   ];
   if (!allowResearch || pet.mentalEnergy <= 15) {
     weights[2].w = 0;
@@ -839,6 +873,12 @@ export function stepPetSimulation(
       pet.health = Math.min(100, pet.health + 0.2 * dt);
     } else {
       pet.health = Math.max(15, pet.health - 0.08 * dt);
+    }
+    if ((pet.creatorTraits ?? []).includes('ativo') && zone === 'Quintal') {
+      pet.health = Math.min(100, pet.health + 0.14 * dt);
+    }
+    if ((pet.creatorTraits ?? []).includes('sortudo') && Math.random() < 0.008 * dt) {
+      pet.inspiration = Math.min(100, pet.inspiration + 1.5);
     }
     if (pet.workCount === 0 && pet.traits.preguicoso < 55) {
       pet.traits.preguicoso = Math.min(55, pet.traits.preguicoso + 0.06 * dt);
@@ -1790,9 +1830,10 @@ export function stepPetSimulation(
         }
       }
 
-      // Priority 3: Energy < 30% (prefers real beds > mat)
+      // Priority 3: Energy < 30% (or < 38% for 'sonolento' trait; prefers real beds > mat)
+      const sleepThreshold = (pet.creatorTraits ?? []).includes('sonolento') ? 38 : 30;
       if (
-        pet.energy < 30 ||
+        pet.energy < sleepThreshold ||
         (pet.mentalEnergy < 12 && furniture.some((f) => isBedFurniture(f.type) && !f.isBroken))
       ) {
         const sleepSpot =
@@ -2100,6 +2141,7 @@ export function stepPetSimulation(
         candidates.length > 0 &&
         (hasUrgentNovelty || pet.path.length === 0 || pet.boredom > 46);
 
+      const creatorTraitsList = pet.creatorTraits ?? [];
       if (readyToDecide) {
         const weighted = candidates.map((cand) => {
           const sat = pet.satiationMap?.[cand.key] ?? 0;
@@ -2114,7 +2156,14 @@ export function stepPetSimulation(
             totalPenalty *= 0.22;
           }
 
-          const adjusted = Math.max(1.5, cand.score * Math.max(0.12, 1 - totalPenalty));
+          let traitBias = 0;
+          if (cand.key === 'ball' && creatorTraitsList.includes('ativo')) traitBias += 22;
+          if (cand.key === 'easel' && creatorTraitsList.includes('criativo')) traitBias += 22;
+          if (cand.key === 'music' && (creatorTraitsList.includes('criativo') || creatorTraitsList.includes('descolado'))) traitBias += 18;
+          if (cand.key === 'computer' && (creatorTraitsList.includes('intelectual') || creatorTraitsList.includes('curioso') || creatorTraitsList.includes('zoeiro'))) traitBias += 20;
+          if (cand.key === 'diary' && (creatorTraitsList.includes('triste') || creatorTraitsList.includes('intelectual') || creatorTraitsList.includes('criativo'))) traitBias += 18;
+
+          const adjusted = Math.max(1.5, (cand.score + traitBias) * Math.max(0.12, 1 - totalPenalty));
           return {
             cand,
             weight: Math.pow(adjusted, 1.3),
@@ -2227,6 +2276,22 @@ export function stepPetSimulation(
                 } else if (t.id === 'explorador') {
                   traitPool.push('🧭 Que vontade de explorar algo novo no quintal ou parque!');
                 }
+              }
+              const ct = pet.creatorTraits ?? [];
+              if (ct.includes('sortudo')) {
+                traitPool.push('🍀 Tô com uma sensação boa de sorte hoje!');
+              }
+              if (ct.includes('sonolento')) {
+                traitPool.push('🥱 Um cochilo na caminha ia cair tão bem...');
+              }
+              if (ct.includes('zoeiro')) {
+                traitPool.push('😜 Tô bolando uma brincadeira boa pra mais tarde!');
+              }
+              if (ct.includes('ativo')) {
+                traitPool.push('⚡ Cheio de energia! Bora correr ou ir pro parque!');
+              }
+              if (ct.includes('triste')) {
+                traitPool.push('💭 Fico pensando em várias coisas olhando pela janela...');
               }
               const chainedThought = buildChainedSpontaneousThought(pet);
               const smartSpeech =

@@ -87,6 +87,8 @@ interface TopHudProps {
   activeWorkXp?: number;
   onAbandonWorkEarly?: () => void;
   cafeteriaOpen?: boolean;
+  aiOfflineMode?: boolean;
+  onToggleAiOfflineMode?: () => void;
 }
 
 function formatShiftCompactPill(remainingMs: number): string {
@@ -158,6 +160,8 @@ export const TopHud: React.FC<TopHudProps> = ({
   activeWorkXp = 0,
   onAbandonWorkEarly,
   cafeteriaOpen = false,
+  aiOfflineMode = false,
+  onToggleAiOfflineMode,
 }) => {
   const [clockMenuOpen, setClockMenuOpen] = useState(false);
   const [shiftMenuOpen, setShiftMenuOpen] = useState(false);
@@ -980,8 +984,33 @@ export const TopHud: React.FC<TopHudProps> = ({
                 </div>
               )}
 
-              {/* Gemini API Key Section */}
-              <div className="pt-2 border-t border-[#E5DDD0]">
+              {/* Gemini API Key & Offline Mode Section */}
+              <div className="pt-2 border-t border-[#E5DDD0] space-y-2">
+                {onToggleAiOfflineMode && (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#2B2520]">Modo Sem IA (Local Limitado)</p>
+                      <p className="text-[11px] text-[#6C6054] leading-snug">
+                        {aiOfflineMode
+                          ? 'Ativado: o pet usa apenas falas e diário locais. Desative ou salve uma chave abaixo para usar a IA Gemini.'
+                          : 'Desativado: o jogo usa sua chave Gemini quando disponível.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={aiOfflineMode}
+                      onClick={onToggleAiOfflineMode}
+                      className={`px-3 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer shrink-0 ${
+                        aiOfflineMode
+                          ? 'bg-amber-600 text-white border-amber-700'
+                          : 'bg-white text-[#4A4036] border-[#DFD5C5] hover:bg-[#EFE8DC]'
+                      }`}
+                    >
+                      {aiOfflineMode ? 'Sem IA' : 'Usar IA'}
+                    </button>
+                  </div>
+                )}
                 <GeminiApiKeyPanel defaultExpanded />
               </div>
 

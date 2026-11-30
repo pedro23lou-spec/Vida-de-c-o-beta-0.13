@@ -142,7 +142,10 @@ function sanitizeTraits(raw: unknown): Record<TraitKey, number> {
 function buildPersonalityBlock(params: {
   petName: string;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: string[];
   affinity: number;
   hunger?: number;
   hygiene?: number;
@@ -229,8 +232,23 @@ function buildPersonalityBlock(params: {
     ? "MODO +18 SEM FILTRO ATIVADO: seja super sincero(a), boca suja e direto(a). Quando estiver bravo(a), negligenciado(a), ressentido(a) ou no humor rabugento/zueiro, pode soltar palavrões pesados em pt-BR naturalmente sem censura."
     : "Tom padrão seguro: mesmo quando bravo(a) ou reclamão(a), NÃO use palavrões pesados.";
 
+  const ageLine =
+    typeof params.age === "number" && Number.isFinite(params.age)
+      ? `Idade: ${Math.max(1, Math.min(25, Math.round(params.age)))} ano(s).`
+      : "";
+  const typeLine = params.petTypeLabel
+    ? `Tipo de Pet: ${params.petTypeLabel}.`
+    : "";
+  const creatorTraitsLine =
+    Array.isArray(params.creatorTraits) && params.creatorTraits.length > 0
+      ? `Traços de personalidade escolhidos na criação: ${params.creatorTraits.join(", ")}.`
+      : "";
+
   return [
     genderRule,
+    ageLine,
+    typeLine,
+    creatorTraitsLine,
     `Temperamento Inicial: ${tempLabels[initialTemperament]} | Afinidade atual: ${affinity}/100.`,
     stageRule,
     neglectNotes.length > 0 ? `Estado emocional atual: ${neglectNotes.join("; ")}.` : "",
@@ -915,10 +933,16 @@ async function startServer(): Promise<void> {
     const petMemoryFacts = safeStr(body.petMemoryFacts, 420);
 
     const adultMode = Boolean(body.adultMode);
+    const age = typeof body.age === "number" ? clampNum(body.age, 1, 25, 2) : undefined;
+    const petTypeLabel = safeStr(body.petTypeLabel, 48);
+    const creatorTraits = safeStrArray(body.creatorTraits, 15, 32);
     const personalityBlock = buildPersonalityBlock({
       petName,
       gender,
+      age,
       initialTemperament,
+      petTypeLabel,
+      creatorTraits,
       affinity,
       hunger,
       hygiene,
@@ -1046,10 +1070,16 @@ async function startServer(): Promise<void> {
       .filter((line): line is string => Boolean(line));
 
     const adultMode = Boolean(body.adultMode);
+    const age = typeof body.age === "number" ? clampNum(body.age, 1, 25, 2) : undefined;
+    const petTypeLabel = safeStr(body.petTypeLabel, 48);
+    const creatorTraits = safeStrArray(body.creatorTraits, 15, 32);
     const personalityBlock = buildPersonalityBlock({
       petName,
       gender,
+      age,
       initialTemperament,
+      petTypeLabel,
+      creatorTraits,
       affinity,
       hunger,
       hygiene,

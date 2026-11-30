@@ -8,6 +8,7 @@ import type {
   InitialTemperament,
   InstrumentFamily,
   PetAppearance,
+  PetCreatorTraitId,
   PetGender,
   PetMemoryEngineState,
   PetPersonalityCounters,
@@ -25,8 +26,10 @@ import {
 } from '../services/careers';
 import {
   getAcquiredPersonalityTraits,
+  getCreatorTraitLabels,
   getEvolutionLabel,
   getGenderLabel,
+  getPetAgeLabel,
   getTemperamentLabel,
 } from '../services/petPersonality';
 import { getCareerLevelInfo, HAPPINESS_REWARDS } from '../services/lifeSystems';
@@ -42,7 +45,10 @@ interface PetProfileModalProps {
   onChangePetName: (newName: string) => void;
   appearance: PetAppearance;
   gender: PetGender;
+  age?: number;
   initialTemperament: InitialTemperament;
+  petTypeLabel?: string;
+  creatorTraits?: PetCreatorTraitId[];
   mood: string;
   affinity: number;
   inspiration: number;
@@ -95,7 +101,10 @@ export const PetProfileModal: React.FC<PetProfileModalProps> = ({
   onChangePetName,
   appearance,
   gender,
+  age,
   initialTemperament,
+  petTypeLabel,
+  creatorTraits = [],
   mood,
   affinity,
   inspiration,
@@ -222,7 +231,8 @@ export const PetProfileModal: React.FC<PetProfileModalProps> = ({
               )}
 
               <p className="text-xs text-[#6C6054] truncate">
-                {getGenderLabel(gender)} · {getTemperamentLabel(initialTemperament)} · Humor: {mood}
+                {getGenderLabel(gender)} · {getPetAgeLabel(age)} ·{' '}
+                {petTypeLabel || getTemperamentLabel(initialTemperament)} · Humor: {mood}
               </p>
             </div>
           </div>
@@ -343,6 +353,22 @@ export const PetProfileModal: React.FC<PetProfileModalProps> = ({
                 </span>
               )}
             </div>
+
+            {creatorTraits.length > 0 && (
+              <div className="rounded-xl bg-[#F5EFE6]/90 border border-[#DFD5C5] px-3 py-2 text-xs text-[#3D352E] space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#2B2520]">
+                    {petTypeLabel || getTemperamentLabel(initialTemperament)}
+                  </span>
+                  <span className="text-[11px] font-semibold text-amber-800 tabular-nums">
+                    {creatorTraits.length} traços de origem
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#5C5044] leading-relaxed">
+                  {getCreatorTraitLabels(creatorTraits).join(' · ')}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="text-[11px] font-semibold text-[#6C6054]">
